@@ -1,0 +1,498 @@
+{
+  "fasa": 0,
+  "tarikh": "2026-12-09T01:14:56",
+  "status": "LULUS",
+  "bukti": {
+    "runtime_log": [
+      "mapped 0000000010000000 size 131072 entry 0000000010001330",
+      "resolved KERNEL32.dll / msvcrt.dll / USER32.dll",
+      "headers wiped",
+      "first 4 bytes now: 00 00 00 00",
+      "PvkStart returned 1",
+      "payload: MZ present NO (wiped), PE sig gone YES"
+    ],
+    "visual": "proof5.png - MessageBox 'Reflective load OK / headers wiped: 00 00'"
+  },
+  "aliran": [
+    "marker PVKI scan dalam .text stash",
+    "map section guna raw pointer (bukan RVA)",
+    "base tepat 0x10000000 -> reloc dilangkau",
+    "resolve import: kernel32/msvcrt/user32",
+    "wipe header (SecureZeroMemory)",
+    "panggil export PvkStart"
+  ],
+  "keputusan_design": [
+    "buang .rsrc + embed() - punca 193 berulang",
+    "1MB stash dalam .text masa compile - tiada section digeser",
+    "base tetap elak reloc sepenuhnya",
+    "entry guna export PvkStart, bukan _DllMainCRTStartup"
+  ],
+  "belum": [
+    "semakan dalaman ntdll",
+    "certificate"
+  ],
+  "fasa_1": {
+    "tarikh": "2026-12-09T01:23:50",
+    "status": "LULUS",
+    "perubahan": "urutan diterbalikkan: wipe header DAHULU, import diikat SELEPAS guna RVA yang disimpan dalam IMG struct",
+    "bukti": [
+      "first 8 bytes : 00 00 00 00 00 00 00 00",
+      "MZ present    : NO",
+      "headers wiped : CONFIRMED",
+      "imports alive : CreateFileA=... WriteFile=...",
+      "api call ok   : GetTempPathA berjaya pulang"
+    ],
+    "artifak": [
+      "stub15.exe",
+      "verify.dll",
+      "F4.exe"
+    ],
+    "nota": "susunan sebenar dibetulkan dalam fasa 2: import -> TLS -> unwind -> baru wipe"
+  },
+  "fasa_2": {
+    "tarikh": "2026-12-09T01:31:07",
+    "status": "LULUS",
+    "perubahan": [
+      "TLS directory + exception directory dibaca dari opt header SEBELUM wipe dan disimpan dalam IMG",
+      "run_tls(): jalankan callback sebelum wipe (IAT sudah terikat), auto-bezakan VA vs RVA",
+      "add_unwind(): RtlAddFunctionTable daftar 39 entri supaya unwind/.pdata kekal berfungsi",
+      "susunan muktamad: bind import -> TLS -> register unwind -> wipe -> entry"
+    ],
+    "bukti": [
+      "TLS callbacks run: 2",
+      "unwind registered: 39 entries",
+      "headers wiped: 1192 bytes",
+      "first 8 bytes now: 00 x8",
+      "PvkStart returned 1"
+    ]
+  },
+  "fasa_3": {
+    "tarikh": "2026-12-09T01:40:10",
+    "status": "LULUS",
+    "perubahan": [
+      "erase_thread(): corak 0xC0DEC0DE berpacu ganti header, tahan 40ms, baru sifar",
+      "wipe() statik dibuang - eraser buat corak DAN sifar sendiri",
+      "stub tunggu g_erase_left selesai sebelum keluar"
+    ],
+    "bukti": [
+      "t0 bytes[0..7] : de c0 de c0 00 00 00 00  (corak hidup)",
+      "t1 bytes[0..7] : 00 00 00 00 00 00 00 00  (hilang)",
+      "MZ seen: 0 / 300 sampel",
+      "pattern seen: 8",
+      "e_lfanew: 00000000 (sane: NO)"
+    ]
+  },
+  "fasa_4": {
+    "tarikh": "2026-12-09T01:43:35",
+    "status": "LULUS",
+    "perubahan": "stomp_header(): tulis PE palsu @0x60 + section .data @0x100 selepas eraser sifar. MZ kekal hilang, tapi header kini 'walkable' sebagai PE dengan section palsu bernama .data, saiz penuh. Scanner yang cuba parse PE dapat struktur masuk akal, bukan sifar",
+    "bukti": [
+      "bytes[0..3]: 00 00 00 00 (MZ gone)",
+      "sig at lfanew: 00004550",
+      "section name: .data",
+      "walks like PE: YES"
+    ]
+  },
+  "fasa_5": {
+    "tarikh": "2026-12-09T01:50:31",
+    "status": "LULUS",
+    "perubahan": [
+      "map_pe() salin header ke imej (import/TLS/unwind/section table semua baca dari situ)",
+      "apply_prot(): prot_of() petakan IMAGE_SCN_* ke PAGE_* , VirtualProtect per section",
+      "header jadi PAGE_READONLY, bukan RWX; section .text RX, .data RW",
+      "stub tunggu eraser+stomp habis sebelum panggil entry"
+    ],
+    "bukti": [
+      "prot: nsec=20 seen=20 (semua section)",
+      "header prot: R",
+      "text prot: RX"
+    ]
+  },
+  "fasa_6": {
+    "tarikh": "2026-12-09T01:57:53",
+    "status": "LULUS",
+    "perubahan": [
+      "stomp_header() tulis 3 section yang padan dengan layout memori sebenar, bukan satu .data palsu",
+      ".text span 0x1000..data_va, .data pada data_va sebenar (dibaca dari section table asal), .reloc 0xC000",
+      "option header diisi (PE32+, align 0x1000/0x200, SizeOfImage, SizeOfHeaders)",
+      "IMG.data_va - alamat .data asal dipetik sebelum header hilang"
+    ],
+    "bukti": [
+      "3/3 MATCH, 0 MISMATCH",
+      "claims=exec vs real=RX padan",
+      "RESULT: header matches memory"
+    ]
+  },
+  "fasa_7": {
+    "tarikh": "2026-12-09T02:08:29",
+    "status": "LULUS",
+    "perubahan": [
+      "SizeOfHeaders = e_lfanew + 24 + optsz + nsec*40 (0x1E0), bukan 0x200 tetap",
+      "SizeOfImage = (had tertinggi section + page) & ~0xFFF, bukan meta.size mentah",
+      "raw pointer setiap section = 0x1000 + 0x200*k supaya lepas blok header",
+      "stomp scrub seluruh blok header (n bait), bukan 0x40 sahaja"
+    ],
+    "bukti": [
+      "SizeOfHeaders 001e0 = need 001e0",
+      "aligned ok: YES",
+      "raw/header overlap: 0",
+      "uncommitted sects: 0",
+      "RESULT: header arithmetic consistent"
+    ]
+  },
+  "fasa_8": {
+    "tarikh": "2026-12-09T02:13:01",
+    "status": "LULUS",
+    "perubahan": [
+      "IMG simpan rs_rva/rs_size dan ex_rva/ex_size sebelum header hilang",
+      "stomp tulis semula directory export, resource, exception, TLS ke option header",
+      "section .rsrc disertakan bila payload ada resource, SizeOfImage dikira dari section terakhir",
+      "kesan 3 section bila tiada resource (regresi tak berubah)"
+    ],
+    "bukti": [
+      "rsrc dir rva=0c000 sz=288 KEKAL",
+      "2/2 entry readable, 0 bad",
+      "RESULT: resource tree intact",
+      "regresi hdr.dll: rsrc=none, 3 sections, masih konsisten"
+    ]
+  },
+  "fasa_9": {
+    "tarikh": "2026-12-09T02:20:25",
+    "status": "LULUS",
+    "perubahan": [
+      "IMG simpan sec_rva/size, dbg_rva/size, lcfg_rva/size sebelum header hilang",
+      "stomp tulis semula directory certificate(4), debug(6), loadcfg(10)",
+      "AddressOfRawData debug ditunjuk semula ke lokasi sah, Size loadcfg dikawal",
+      "SizeOfImage dikira dari section tertinggi sebenar, bukan hujung .data"
+    ],
+    "bukti": [
+      "debug rva=03070 mapped YES raw addr set",
+      "loadcfg rva=030b0 Size 112 sane",
+      "problems: 0",
+      "RESULT: aux directories consistent"
+    ]
+  },
+  "fasa_10": {
+    "tarikh": "2026-12-09T02:22:46",
+    "status": "LULUS",
+    "perubahan": [
+      "SizeOfImage dikira dari hujung section TERTINGGI merentas semua section, bukan indeks jadual",
+      "SizeOfHeaders = (0x168 + nsec*40) dibulatkan ke FileAlignment (0x200)",
+      "raw pointer section = hdr_size + 0x200*k, jadi tiada raw dalam header",
+      "hdr_size dikongsi antara SizeOfHeaders dan pointer supaya tak boleh terpesong"
+    ],
+    "bukti": [
+      "SizeOfHeaders 00200 = gandaan align 200",
+      "table ends 001e0 < 00200",
+      "problems: 0",
+      "RESULT: header size rules met",
+      "regresi Fasa 9: aux masih consistency ok",
+      "regresi Fasa 8: rsrc 2/2 intact"
+    ]
+  },
+  "fasa_11": {
+    "tarikh": "2026-12-09T02:40:46",
+    "status": "SEBAHAGIAN",
+    "berjaya": [
+      "payload disambung ke ketiga-tiga senarai loader (InLoadOrder/InMemoryOrder/InInitOrder) di PEB_LDR_DATA",
+      "LDR_DATA_TABLE_ENTRY sendiri di VirtualAlloc (bukan statik stub), DllBase/EntryPoint/SizeOfImage diisi",
+      "nama pvk.dll + laluan penuh dalam buffer heap, bukan static",
+      "walk manual PEB_MANUAL: FOUND slot 0, namelen 24 - disahkan dari payload"
+    ],
+    "gagal": [
+      "EnumProcessModules masih 12 modul, tak nampak kita",
+      "GetModuleHandleA(pvk.dll) pulang 0",
+      "punca: LdrpModuleIndex (RB-tree di PEB_LDR_DATA+0x28) tak diisi; cubaan pertama crash",
+      "eraser thread crash bila link_module aktif, jadi eraser kini segerak (PVK_THREAD utk uji thread)"
+    ],
+    "bukti": [
+      "FOUND slot 0 namelen 24",
+      "manual walk PRESENT",
+      "slot0 ent dalam heap"
+    ]
+  },
+  "fasa_11b": {
+    "tarikh": "2026-12-09T02:48:35",
+    "status": "SEBAHAGIAN - DIHENTIKAN",
+    "penemuan": [
+      "PEB_LDR_DATA+0x28 memang pointer heap sah (dibuktikan: nilai 0x2xxx...., aligned)",
+      "length 0x58 / Initialized 1 betul - struktur PEB_LDR_DATA disahkan betul",
+      "root->Left/Right menunjuk ke ntdll (0x7ff88a52...) bukan nod heap - layout nod berbeza",
+      "nod RB tree sebenar mungkin di +0x08/+0x18 (heap), bukan +0x00/+0x10",
+      "GetModuleHandleEx(FROM_ADDRESS) gagal 126 - sahkan senarai PEB sahaja tak cukup utk API",
+      "nod index kini dipasang tanpa crash (placed 1) tapi hash tak padan"
+    ],
+    "bukti": [
+      "manual walk PRESENT",
+      "GetModuleHandleEx failed 126",
+      "idx hash placed 1 tanpa crash"
+    ],
+    "keputusan": "hentikan index tree; senarai PEB kekal sebagai hasil, API tak ditipu"
+  },
+  "fasa_12": {
+    "tarikh": "2026-12-09T03:15:56",
+    "status": "DIAGNOSIS SELESAI - HALANGAN STRUKTUR",
+    "build_os": "Windows 26300.9974 (26H2), x64",
+    "pembetulan_layout_vergil": [
+      "LDR_DATA_TABLE_ENTRY: DllBase 0x30, EntryPoint 0x38, SizeOfImage 0x40, FullDllName 0x48, BaseDllName 0x58, Flags 0x68 (bukan 0x20/0x48)",
+      "PEB_LDR_DATA TIADA medan index; +0x28 ialah tengah InMemoryOrder list",
+      "LdrpModuleBaseAddressIndex = RTL_RB_TREE dalam .data ntdll, jumpa @ +0x940 melalui scan",
+      "RTL_BALANCED_LINKS: Parent 0x0, Left 0x8, Right 0x10, Balance 0x18, Entry 0x20, Key 0x28"
+    ],
+    "bukti_kemajuan": [
+      "manual walk FOUND slot 0 dengan BaseDllName betul (offset 0x58)",
+      "tree ditemui: root/ent/dll semua sah, MEM_IMAGE",
+      "nod dimasukkan pada lvl 5 (layout Parent/Left/Right betul)"
+    ],
+    "halangan_sebenar": "memori payload MEM_PRIVATE (VirtualQuery Type=0), bukan MEM_IMAGE. GetModuleHandle* tapis MEM_IMAGE jadi tetap gagal walaupun nod dalam tree",
+    "penyelesaian_perlu": "NtCreateSection + NtMapViewOfSection ganti VirtualAlloc supaya region jadi MEM_IMAGE",
+    "bukti": [
+      "VirtualQuery type 0 (PRIVATE)",
+      "GetModuleHandleEx(BASE) failed 126",
+      "indexed lvl 5"
+    ]
+  },
+  "fasa_13": {
+    "tarikh": "2026-12-09T03:43:02",
+    "status": "SEBAHAGIAN - GAGAL PADA HAK EXEC",
+    "berjaya": [
+      "NtCreateSection + NtMapViewOfSection berfungsi: view kekal di base 0x10000000, exact=1",
+      "region jadi MEM_MAPPED (ty=40000), bukan MEM_PRIVATE - kemajuan sebenar",
+      "mapping dengan szMax=0 + PAGE_READWRITE pada create",
+      "page di-commit (st=1000) pada kedua-dua alamat"
+    ],
+    "gagal": [
+      "SEC_COMMIT view tak menyokong PAGE_EXECUTE*: VirtualProtect(.text, exec) pulang 87",
+      ".text kekal RW (pr=4), kod tak boleh laku -> crash di TLS",
+      "sec1-3 (R/RW) berjaya, hanya yang minta exec gagal",
+      "SEC_IMAGE perlu handle fail; payload tiada fail di disk"
+    ],
+    "penyelesaian_perlu": "tulis payload ke fail sementara, CreateFile, NtCreateSection(SEC_IMAGE) dari handle, padam fail",
+    "bukti": [
+      "ty=40000 MEM_MAPPED",
+      "st=1000 committed",
+      ".textprot=4",
+      "sec0 FAIL 87"
+    ]
+  },
+  "fasa_14": {
+    "tarikh": "2026-12-09T09:59:59",
+    "status": "BERJAYA - SEC_IMAGE PENUH, API TIDAK",
+    "berjaya": [
+      "SEC_IMAGE melalui fail %TEMP%: NtCreateSection(handle) + NtMapViewOfSection",
+      "view jadi MEM_IMAGE tulen (ty=1000000), PAGE_READONLY (pr=2)",
+      ".text dapat PAGE_EXECUTE_READ (pr=20) - VirtualProtect BERFUNGSI pada MEM_IMAGE",
+      "TLS callbacks run: 2, unwind registered: 39 entries, payload sampai walk",
+      "tiada lagi MEM_PRIVATE; tiada memcpy manual (loader buat sendiri)"
+    ],
+    "gagal": [
+      "GetModuleHandle / GetModuleHandleEx / FROM_ADDRESS+PIN semua pulang 126",
+      "node tree: +0x20 nampak macam DllBase tapi entdll=0 pada semua nod",
+      "tree yang dijumpai melalui scan bukan index yang GetModuleHandle baca",
+      "Flags 0xC0 dan 0xC0|0x26C4 tak mengubah apa-apa"
+    ],
+    "pembetulan_penting": [
+      "SEC_IMAGE perlukan handle fail + share penuh (0xC0000022 jika tidak)",
+      "SEC_IMAGE abaikan base hint; reserve tak paksa; base jadi dinamik (0x6E740000)",
+      "jangan memcpy / jangan do_reloc bila SEC_IMAGE - loader dah buat",
+      "wvsprintfA tak sokong %llx - guna dua %08x"
+    ],
+    "bukti": [
+      "map st=1000 ty=1000000 pr=2",
+      ".textprot=20",
+      "TLS callbacks run: 2",
+      "unwind 39"
+    ],
+    "nota": "base kini dinamik; entry point dikira dari meta, bukan 0x10000000"
+  },
+  "fasa_15": {
+    "tarikh": "2026-12-09T10:18:54",
+    "status": "DIAGNOSIS MUKTAMAD - API TIDAK DAPAT DITIPU TANPA KERJA TAMBAHAN",
+    "penemuan_dokumen": [
+      "LdrpModuleBaseAddressIndex hanyalah satu pointer 8-bait dalam .mrdata, XOR-encoded dengan alamat anchor",
+      "nodge tree ialah BaseAddressIndexNode DI DALAM entri pada +0xC8 - bukan allocation berasingan",
+      "nota PEnumbra mengesahkan: LdrpHashTable (lookup nama) TIDAK diisi sesiapa; ia TODО",
+      "FROM_ADDRESS = RtlPcToFileHeader -> IFT (Inverted Function Table), BUKAN tree",
+      "GetModuleHandle(nama) = LdrGetDllHandle -> LdrpHashTable",
+      ".mrdata perlu LdrProtectMrdata(0/1) mengelilingi tulis"
+    ],
+    "berjaya": [
+      "tree alamat dijumpai dari PEB+0x28, format nod disahkan (+0x20=DllBase, +0x28=Key)",
+      "nod disisip pada lvl 13 dengan VirtualProtect guard",
+      "payload tetap jalan penuh: MEM_IMAGE, TLS 2, unwind 39, entry dipanggil"
+    ],
+    "buktikan_gagal": [
+      "RtlPcToFileHeader pulang 0 - IFT tiada entri kita (bukan andaian)",
+      "GetModuleHandle/Ex/BASE/FROM_ADDRESS+PIN semuanya 126"
+    ],
+    "kerja_selanjutnya": [
+      "isi IFT untuk FROM_ADDRESS (RtlpInsertInvertedFunctionTableEntry, tidak dieksport)",
+      "isi LdrpHashTable untuk lookup nama (LdrpInsertDataTableEntry @ ntdll+0x14620)"
+    ],
+    "bukti": [
+      "attached at lvl 13",
+      "modbase 0x7FFB0A2F0000 sah",
+      "RtlPcToFileHeader -> 0"
+    ]
+  },
+  "fasa_16": {
+    "tarikh": "2026-12-09T10:26:23",
+    "status": "IFT DIKETAHUI PENUH TAPI CARIAN TIDAK HORMATI ENTRI ASING",
+    "penemuan": [
+      "KiUserInvertedFunctionTable DIKSPORT - boleh dipanggil terus",
+      "layout: +0x00 low=MaxScan(12) high=512, +0x04 max, +0x08 count, entri 16 bait {Begin,End} pointer",
+      "entri mesti {BeginAddress, EndAddress} 64-bit, bukan {base,size}",
+      "tulis perlu LdrProtectMrdata(0) + VirtualProtect (table dalam .mrdata)",
+      "RtlPcToFileHeader/ RtlLookupFunctionEntry tak jumpa entri tambahan walau disahkan wujud (linear scan)",
+      "baseline: winhttp yang dimuat loader -> RtlPcToFileHeader pulang base betul, jadi IFT SANIHAT",
+      "cuba: append, sort menaik, index 0 + shift, max=512 - semua tak diambil"
+    ],
+    "diagnostik_berguna": "guna winhttp LoadLibrary sebagai kawalan; kalau ia pulang 0 table dah rosak",
+    "kekal_berfungsi": [
+      "entri disisip tanpa crash",
+      "baseline loader pulih",
+      "payload jalan penuh MEM_IMAGE + TLS + unwind"
+    ]
+  },
+  "fasa_17": {
+    "tarikh": "2026-12-09T10:33:35",
+    "status": "TITIK HENTI - DUA KAWALAN LULUS, KITA TIDAK",
+    "kawalan_yang_LULUS": [
+      "winhttp (LoadLibrary) -> RtlPcToFileHeader pulang base sendiri",
+      "d3d12 (LoadLibrary) -> RtlPcToFileHeader pulang base sendiri",
+      "kedua-dua dimuat PADA MASA YANG SAMA module kita gagal"
+    ],
+    "data_kita_DISAHKAN_SAH": [
+      "entri IFT di index 26 base 0x6E740000 end 0x6E760000 (linear scan jumpa)",
+      ".pdata kita lengkap: rva 0x5000 size 0x1d4, RUNTIME_FUNCTION pertama begin=1000 end=100c",
+      "region MEM_IMAGE, .text PAGE_EXECUTE_READ, TLS 2, unwind 39"
+    ],
+    "pemerhatian_table": [
+      "IFT berpasangan: nilai bergilir 0x7FFB... dan 0x0001... (yang pendek bukan pointer, mungkin RVA .pdata)",
+      "index 21-30 semuanya sifar sebelum sisipan - entri kita jatuh dalam kawasan kosong",
+      "d3d12/winhttp TIDAK muncul dalam dump 34 entri, tapi RtlPcToFileHeader tetap jumpa"
+    ],
+    "kesimpulan": "RtlPcToFileHeader tidak bergantung pada medan +0x08 atau pada entri yang kita boleh lihat; ia laluan lain (kemungkinan NtQueryVirtualMemory atau table per-modul). Sisipan IFT manual belum cukup.",
+    "kekal_baik": "payload jalan penuh, IFT tidak rosak (kedua-dua kawalan pulih)"
+  },
+  "fasa_18": {
+    "tarikh": "2026-12-09T10:47:45",
+    "status": "LdrpHashTable DITEMUI DAN DISISIP, CARIAN MASIH GAGAL",
+    "penemuan": [
+      "layout LDR_DATA_TABLE_ENTRY disahkan dari entri ntdll: +0x68 Flags/TlsIndex digabung, +0x70/+0x78 HashLinks (Flink==Blink bila bucket tunggal), +0x80 hash nama",
+      "LdrpHashTable dijumpai dengan derive: bucket = tabel + (hash & 31)*16"
+    ],
+    "berjaya": [
+      "table dijumpai melalui entri lain yang sudah berlink (ntdll)",
+      "hash 32-bit dikira dan ditulis ke +0x80",
+      "bucket dikira dan VirtualProtect berjaya",
+      "Flink/Blink disambung, 'hash inserted' keluar"
+    ],
+    "nota_penting": "LdrProtectMrdata TIDAK dieksport pada build 26300 - GetProcAddress pulang 0, tapi VirtualProtect tetap berjaya pada bucket",
+    "gagal": "GetModuleHandle nama masih 0 (126) walaupun entri dalam bucket",
+    "corak": "sama seperti IFT: data betul, struktur betul, carian tetap tak nampak"
+  },
+  "fasa_19": {
+    "tarikh": "2026-12-09T11:06:21",
+    "status": "SEMUA STRUKTUR BETUL, TETAP DITOLAK",
+    "pembetulan_baharu": [
+      "LdrpHashTable ialah 22 bucket, BUKAN 32 - bucket = hash % 22 (bukan & 31)",
+      "table diderive daripada entri ntdll: tbl = Flink - (hash % 22) * 16 (disahkan: ntdll idx 2, jarak 0x20)",
+      "+0x80 simpan HASH PENUH, bukan index bucket - pelayar ambil modulo sendiri",
+      "RtlHashUnicodeString algoritma sebenar h*65599 disahkan (pulang f46857d4, sama dengan formula)",
+      "prototaip panggilan: (PUNICODE_STRING, CaseInSensitive, Algorithm, PULONG)",
+      "Flags entri hidup ialah 0x0020A2C4 (dari ntdll) - bukan 0xC0",
+      "BaseDllName kita 'G97.exe' dibaca betul dari entri"
+    ],
+    "disahkan_berfungsi": [
+      "entri duduk di bucket betul (found self setelah 0 link)",
+      "ntdll dan kernel32 kedua-dua dijumpai GetModuleHandle",
+      "tiada crash pada VirtualProtect bucket"
+    ],
+    "masih_gagal": [
+      "GetModuleHandle('G97.exe'), ('G97'), ('pvk.dll') semuanya 0",
+      "FROM_ADDRESS+PIN 126"
+    ],
+    "kesimpulan_baharu": "bukan hash, bukan bucket, bukan nama, bukan Flags. Ada semakan dalaman lain yang menolak entri bukan-loader."
+  },
+  "fasa_20": {
+    "tarikh": "2026-12-09T11:42:05",
+    "status": "PUNCA-PUNCA DIBUANG SATU PER SATU, SEMUA BETUL, MASIH GAGAL",
+    "dibuang_dengan_bukti": [
+      "hash salah - dibaiki guna RtlHashUnicodeString sendiri, disahkan c494bc5b untuk 'pvk.dll'",
+      "nama entri - disahkan nama sebenar 'pvk.dll' (bukan G97.exe)",
+      "Flags - disahkan 0x20A2C4 ditulis dan kekal",
+      "bucket luar julat - didapati table hanya 14 slot hidup, bucket kini index 5",
+      "LdrGetDllHandle sebagai penguji: d3d12 st=0 (lulus), kita c0000135 (DLL_NOT_FOUND)"
+    ],
+    "corak_table_dijumpai": "bucket berselang self-link / heap pointer; slot 14+ sifar (padding); penanda 0x0000000200000011 di slot 32",
+    "kesimpulan": "laluan carian menolak entri walau hash, nama, bucket, Flags dan senarai PEB semuanya betul dan disahkan baca-semula",
+    "cara_uji_cepat": "LdrGetDllHandle(d3d12) mesti st=0 sebagai kawalan; kalau ia gagal juga, prototaip argumen salah"
+  },
+  "fasa_21": {
+    "tarikh": "2026-12-09T12:26:44",
+    "status": "SENARAI PEB DISAHKAN BETUL, BUCKET DISAHKAN BETUL, API MASIH TOLAK",
+    "pembetulan_penting": [
+      "splice senarai: masukkan SEBELUM sentinel (head.Blink), bukan selepas head.Flink - kini rantai tamat betul",
+      "sahkan walk: chain hops=16 terminated=1 ours_at=12 - senarai PEB sah sepenuhnya",
+      "bucket: stub guna h%22 TETAP (live range berubah setiap run, 14/20, jadi kena tetap 22)",
+      "pengesahan silang: bucket 2 memang milik ntdll (dll=0x7FFB0B150000) - table dan bucket SAH",
+      "entri kita dijumpai secara manual dalam bucket betul: hb0 name=pvk.dll"
+    ],
+    "masih_gagal": [
+      "LdrGetDllHandle('pvk.dll') c0000135",
+      "GetModuleHandle('pvk.dll') 0",
+      "ntdll dan d3d12 kedua-dua st=0"
+    ],
+    "kawalan": "ntdll st=0 dan d3d12 st=0 dalam larian SAMA - laluan sihat",
+    "kesimpulan": "semua data yang boleh diperiksa dari ruang pengguna adalah betul dan disahkan silang; penolakan berlaku di dalam ntdll"
+  },
+  "fasa_22": {
+    "tarikh": "2026-12-09T12:47:44",
+    "sumber": "github.com/arsium/PEnumbra NTDLL_INTERNALS_NOTES.md - DIDAPATI SELEPAS RESEARCH",
+    "PUNCA_SEBENAR": "layout IFT salah sama sekali selama ini",
+    "layout_betul": "entri 24 bait: +0x00 ExceptionDirectory, +0x08 ImageBase, +0x10 ImageSize, +0x14 ExceptionDirSize. Header: Count +0x00, MaxCount +0x04, Counter +0x08, Overflow +0x0C",
+    "layout_lama_salah": "aku tulis {Begin,End} 16 bait, anggap count di +0x08 (sebenarnya Counter), stride 0x10",
+    "hasil_selepas_pembetulan": [
+      "entri kini ditulis betul (ifth +10=ExceptionDirectory, +18=ImageBase, disahkan baca-semula)",
+      "RtlPcToFileHeader BERJAYA sekurang-kurangnya sekali: r=0x6DE90000 out=0x6DE90000",
+      "INI KALI PERTAMA API itu pulang base kita dalam 6 jam"
+    ],
+    "masih_tidak_konsisten": "base 0x6DE9 berjaya, 0x6DE6/0x6DE3 gagal - carian ntdll kadang jumpa kadang tidak",
+    "fakta_lain_dari_dokumen": [
+      "LdrProtectMrdata WAJIB di sekeliling tulisan IFT (dipanggil, tapi GetProcAddress pulang 0 pada build ini)",
+      "dokumen kata table disusun menaik + binary search, tapi senarai mentah TIDAK tersusun (0x7FFB.., 0x7FF6.., 0x7FFB..)",
+      "RtlpxLookupFunctionTable semak LdrInitState (0x16D198) dan guna fallback kernel kalau bukan 3",
+      "LdrpModuleBaseAddressIndex ialah RB-tree berkod XOR - jangan tulis terus",
+      "RtlAddFunctionTable SELEPAS mapping MEM_IMAGE berjaya (RtlLookupFunctionEntry pulang 0x6DE98018)"
+    ]
+  },
+  "fasa_23": {
+    "tarikh": "2026-12-09T13:26:04",
+    "penemuan": "IFT disahkan TIDAK STABIL - 2/6 berjaya (33%)",
+    "bukti_kegagalan": "bila gagal, manual walk tunjuk 12 entri (asal), entri kita HILANG sepenuhnya walau stub log 'inserted idx 0'",
+    "bukti_kejayaan": "bila berjaya, scan 64/64 alamat dalam imej pulang base; entri di idx0, ntdll di idx15 (sort jalan)",
+    "bukan_punca": [
+      "exc size (sama setiap run)",
+      "VirtualProtect (pulang 1, prot=2 MEM_IMAGE)",
+      "count/volatile/barrier",
+      "susunan table"
+    ],
+    "punca_berkemungkinan": ".mrdata ialah MEM_IMAGE dan Windows menjana semula MRDATA untuk IFT - tulisan user boleh ditimpa",
+    "konsisten": "RtlAddFunctionTable -> 1 pada SEMUA run (6/6). Ini laluan unwind yang stabil"
+  },
+  "fasa_24": {
+    "tarikh": "2026-12-09T13:52:26",
+    "PUNCA_AKHIR": "entri IFT mesti ditulis DARI DALAM payload, bukan dari stub. Loader menjana semula MRDATA antara link_module dan PvkStart dan membuang tulisan stub.",
+    "bukti": "tulis dari payload + uji serta-merta = 5/5 berjaya merentas base 6DE9/6DE6/6DE3/6DE0. Tulis dari stub = 2/6.",
+    "keputusan": {
+      "RtlPcToFileHeader": "5/5 OK (ditulis dari payload)",
+      "RtlLookupFunctionTable": "OK",
+      "RtlAddFunctionTable": "1 pada 6/6 larian",
+      "EnumProcessModules": "ok=1 tapi self_found=0",
+      "GetModuleHandle/Ex": "masih 0",
+      "GetProcAddress": "0 selepas header di-wipe"
+    },
+    "nota": "EnumProcessModules pulang 12 modul (asal) - self tak disenaraikan. GetProcAddress gagal sebab export table dalam header sudah di-wipe; RVA export disahkan sah (c000, nama PvkStart hadir) jadi ia isu header, bukan export."
+  }
+}

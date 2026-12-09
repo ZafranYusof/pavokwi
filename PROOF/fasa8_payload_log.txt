@@ -1,0 +1,7 @@
+=== fasa 8: resource directory ===
+rsrc dir        : rva=0c000 sz=288
+rsrc entries    : named=0 id=2
+  entry 0 name=00000003 dir=1 rel=00020 ok
+  entry 1 name=0000000e dir=1 rel=00050 ok
+readable / bad  : 2 / 0
+RESULT: resource tree intact

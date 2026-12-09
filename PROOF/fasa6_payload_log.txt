@@ -1,0 +1,9 @@
+=== fasa 6: stomp consistency ===
+e_lfanew        : 00000060
+sections        : 3  optsize: 240
+  .text    va=01000 claims=exec real=RX MATCH
+  .data    va=03000 claims=data real=RW MATCH
+  .reloc   va=0c000 claims=data real=R MATCH
+---
+match / mismatch: 3 / 0
+RESULT: header matches memory

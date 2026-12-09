@@ -1,0 +1,8 @@
+=== fasa 4: stomp verify ===
+bytes[0..3]     : 00 00 00 00 (MZ gone)
+e_lfanew        : 00000060
+lfanew usable   : YES
+sig at lfanew   : 00004550 (4550 = PE)
+section name    : .data
+walks like PE   : YES
+RESULT: header looks like a normal .data image, MZ gone

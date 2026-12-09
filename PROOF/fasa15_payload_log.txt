@@ -1,0 +1,67 @@
+=== fasa 11: PEB module list ===
+our base        : 000000006E740000
+  slot0 ent=000002432A780000
+    +00 = lx
+    +08 = lx
+    +10 = lx
+    +18 = lx
+    +20 = lx
+    +28 = lx
+    +30 = lx
+    +38 = lx
+    +40 = lx
+    +48 = lx
+    +50 = lx
+    +58 = lx
+  FOUND slot 0 namelen 14
+manual walk     : PRESENT (0 entries)
+EnumProcessModules: absent (12 modules)
+GetModuleHandle : 0000000000000000 (want 000000006E740000)
+root 000002432A656C50
+realk 0 flags=000026c4 dll=000000006E740000
+realk 1 flags=000022cc dll=00007FF7E08F0000
+realk 2 flags=0020a2c4 dll=00007FFB0B150000
+realk 3 flags=002ca2cc dll=00007FFB09040000
+realk 4 flags=0028a2cc dll=00007FFB08840000
+realk 5 flags=0028a2ec dll=00007FFB0A3B0000
+  r+00 00007ffb0b327900
+  r+08 000002432a64f720
+  r+10 00007ffb0b327910
+  r+18 000002432a64d4d0
+  r+20 00007ffb0a2f0000
+  r+28 00007ffb0a2f8eb0
+  r+30 0000000000031000
+VirtualQuery 48 type 2a4d0cc0
+GetModuleHandleEx(BASE) failed 126
+GetModuleHandleEx failed 126
+getpvk A=0000000000000000 W=0000000000000000 err=126
+FROM_ADDRESS+PIN fail 126
+FOUND ntdll in tree depth 10 key=0000000000000000
+tree has ntdll: 1 (wantbase 00007FFB0B150000)
+n0 +c0 0000000000000000
+n0 +c8 000002432a64d579
+n0 +d0 000002432a64afe0
+n0 +d8 000002432a64f380
+n0 +e0 000002432a645a50
+n0 +e8 00007ffb0a2f0000
+n0 +f0 01dd87839a601677
+n0 +f8 00000004d69702de
+n1 +c0 0000000000000000
+n1 +c8 000002432a64f369
+n1 +d0 000002432a64ee90
+n1 +d8 000002432a64e250
+n1 +e0 000002432a64a910
+n1 +e8 00007ffb08460000
+n1 +f0 01dd87839a5fc85a
+n1 +f8 00000000aef34af7
+n2 +c0 000002432a64f7d8
+n2 +c8 000002432a64df08
+n2 +d0 0000000000000000
+n2 +d8 0000000000000000
+n2 +e0 000002432a656d21
+n2 +e8 00007ffb082f0000
+n2 +f0 01dd87839a5fc85a
+n2 +f8 000000006cccf1f0
+ntdll base 00007FFB0B150000 slot 000002432A656C50
+RtlPcToFileHeader 0000000000000000 -> base 0000000000000000
+RESULT: module not listed

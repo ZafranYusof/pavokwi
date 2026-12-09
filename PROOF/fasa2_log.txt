@@ -1,0 +1,17 @@
+stub up
+base 0000000010000000 exact=1
+mapped 0000000010000000 meta.size 131072 entry 0000000010001330
+exact base - no reloc
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+tls callbacks ptr 000000001000A030 (raw 000000001000A030)
+TLS callbacks run: 2
+unwind registered: 39 entries
+headers wiped: 1192 bytes
+first 8 bytes now: 00 00 00 00 00 00 00 00
+imports+TLS+unwind done BEFORE wipe
+calling PvkStart 0000000010001400
+PvkStart returned 1
+payload returned

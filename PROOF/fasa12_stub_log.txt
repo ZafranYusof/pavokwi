@@ -1,0 +1,53 @@
+stub up
+base 0000000010000000 exact=1
+mapped 0000000010000000 meta.size 131072 entry 0000000010001330
+exact base - no reloc
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+tls callbacks ptr 000000001000A030 (raw 000000001000A030)
+TLS callbacks run: 2
+unwind registered: 39 entries
+  sec0 va=1000 vs=6088 ch=60000060 -> ok (0)
+  sec1 va=3000 vs=112 ch=c0000040 -> ok (0)
+  sec2 va=4000 vs=2128 ch=40000040 -> ok (0)
+  sec3 va=5000 vs=468 ch=40000040 -> ok (0)
+prot: nsec=20 off=392 seen=20
+fbi: start
+fbi: ntdll 00007FFF25E30000
+fbi: sect 00007FFF26001000 size 36824
+node dump 000002C6579FEC80:
+  +00 00007fff26001938
+  +08 000002c6579fdda0
+  +10 00007fff23ab3050
+  +18 00007fff23ab3198
+  +20 00007fff23ac8c38
+  +28 00007fff23a827d0
+  +30 0050000000000000
+  +38 000002c6579feff0
+kernel32 base 00007FFF24D30000  entry DllBase 00007FFF23A30730
+base index @+940 root=000002C6579FEC80 ent=00007FFF23AC8C38 dll=00007FFF23A30730
+fbi: start
+fbi: ntdll 00007FFF25E30000
+fbi: sect 00007FFF26001000 size 36824
+node dump 000002C6579FEC80:
+  +00 00007fff26001938
+  +08 000002c6579fdda0
+  +10 00007fff23ab3050
+  +18 00007fff23ab3198
+  +20 00007fff23ac8c38
+  +28 00007fff23a827d0
+  +30 0050000000000000
+  +38 000002c6579feff0
+kernel32 base 00007FFF24D30000  entry DllBase 00007FFF23A30730
+base index @+940 root=000002C6579FEC80 ent=00007FFF23AC8C38 dll=00007FFF23A30730
+indexed node 000002C6579C0000 key 0000000010000000 lvl 5
+linked 131072 at 0000000010000000
+erase done (inline)
+eraser armed on 1192 bytes
+imports+TLS+unwind done BEFORE erase
+erase+stomp finished
+calling PvkStart 0000000010001400
+PvkStart returned 1
+payload returned

@@ -1,0 +1,48 @@
+stub up
+image mapped at 000000006E740000 exact=0
+base 000000006E740000 exact=0
+mapped 000000006E740000 meta.size 131072 entry 000000006E741330
+map st=1000 ty=1000000 pr=2
+SEC_IMAGE - loader relocated
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+AP base=000000006E740000 @0 st=1000 @1000 st=1000 size=131072
+  sec0 va=1000 vs=7480 ch=60000060 -> ok (0)
+  sec1 va=3000 vs=112 ch=c0000040 -> ok (0)
+  sec2 va=4000 vs=2896 ch=40000040 -> ok (0)
+  sec3 va=5000 vs=468 ch=40000040 -> ok (0)
+prot: nsec=20 off=392 seen=20 .textprot=20
+tls callbacks ptr 000000006E74A030 (raw 000000006E74A030)
+TLS callbacks run: 2
+unwind registered: 39 entries
+fbi: start
+fbi: ntdll 00007FFB0B150000
+fbi: sect 00007FFB0B321000 size 36824
+node dump 000001638208E7F0:
+  +00 00007ffb0b321938
+  +08 000001638208dd70
+  +10 00007ffb08dd3050
+  +18 00007ffb08dd3198
+  +20 00007ffb08de8c38
+  +28 00007ffb08da27d0
+  +30 0050000000000000
+  +38 000001638208efd0
+kernel32 base 00007FFB09040000  entry DllBase 00007FFB08D50730
+base index @+940 root=000001638208E7F0 dll=00007FFB08D50730
+peb +0x28 = 00000163820954F0
+main gb=000001638208E7F0
+gb=000001638208E7F0
+root 00000163820954F0 type 20000 prot 4 modbase 00007FFB0A2F0000
+attached at lvl 13
+IFT before count=26 max=512
+IFT inserted idx 26 base 000000006E740000 size 20000
+linked 131072 at 000000006E740000
+erase done (inline)
+eraser armed on 1192 bytes
+imports+TLS+unwind done BEFORE erase
+erase+stomp finished
+calling PvkStart 000000006E741400
+PvkStart returned 1
+payload returned

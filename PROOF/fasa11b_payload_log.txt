@@ -1,0 +1,29 @@
+=== fasa 11: PEB module list ===
+our base        : 0000000010000000
+  slot0 ent=000002EC91800000
+    +00 = lx
+    +08 = lx
+    +10 = lx
+    +18 = lx
+    +20 = lx
+    +28 = lx
+    +30 = lx
+    +38 = lx
+    +40 = lx
+    +48 = lx
+    +50 = lx
+    +58 = lx
+  FOUND slot 0 namelen 24
+manual walk     : PRESENT (0 entries)
+EnumProcessModules: absent (12 modules)
+GetModuleHandle : 0000000000000000 (want 0000000010000000)
+root 000002EC91838E30
+  r+00 00007ff88a527900
+  r+08 000002ec9182f9a0
+  r+10 00007ff88a527910
+  r+18 000002ec9182d740
+  r+20 00007ff8887e0000
+  r+28 00007ff8887e8eb0
+  r+30 0000000000031000
+GetModuleHandleEx failed 126
+RESULT: module not listed

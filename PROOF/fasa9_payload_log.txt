@@ -1,0 +1,12 @@
+=== fasa 9: aux directories ===
+certificate rva=00000 sz=0
+  (absent)
+debug       rva=03070 sz=28
+  mapped: YES
+  debug raw addr 03070 set
+loadcfg     rva=030b0 sz=112
+  mapped: YES
+  loadcfg Size 112 sane
+---
+problems        : 0
+RESULT: aux directories consistent

@@ -1,0 +1,13 @@
+*.txt
+!PROOF/**
+!MANIFEST.json
+PROOF/*.exe
+PROOF/*.dll
+out/*.exe
+!out/stub160.exe
+out/*.dll
+!out/revc.dll
+out/*.o
+out/*.lib
+src/*.o
+src/*.lib

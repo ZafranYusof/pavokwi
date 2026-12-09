@@ -1,0 +1,78 @@
+stub up
+image mapped at 000000006DE90000 exact=0
+base 000000006DE90000 exact=0
+mapped 000000006DE90000 meta.size 147456 entry 000000006DE91330
+map st=1000 ty=1000000 pr=2
+SEC_IMAGE - loader relocated
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+AP base=000000006DE90000 @0 st=1000 @1000 st=1000 size=147456
+  sec0 va=1000 vs=16824 ch=60000060 -> ok (0)
+  sec1 va=6000 vs=112 ch=c0000040 -> ok (0)
+  sec2 va=7000 vs=5520 ch=40000040 -> ok (0)
+  sec3 va=9000 vs=508 ch=40000040 -> ok (0)
+prot: nsec=20 off=392 seen=20 .textprot=20
+tls callbacks ptr 000000006DE9E030 (raw 000000006DE9E030)
+TLS callbacks run: 2
+unwind registered: 42 entries
+fbi: start
+fbi: ntdll 00007FFB0B150000
+fbi: sect 00007FFB0B321000 size 36824
+node dump 000002655F88F110:
+  +00 00007ffb0b321938
+  +08 000002655f88e590
+  +10 00007ffb08dd3050
+  +18 00007ffb08dd3198
+  +20 00007ffb08de8c38
+  +28 00007ffb08da27d0
+  +30 0050000000000000
+  +38 000002655f88f890
+kernel32 base 00007FFB09040000  entry DllBase 00007FFB08D50730
+base index @+940 root=000002655F88F110 dll=00007FFB08D50730
+peb +0x28 = 000002655F8967C0
+main gb=000002655F88F110
+flags pre-set e=000002655FB80000 raw68=0
+flags post-set raw68=20a2c4
+gb=000002655F88F110
+root 000002655FB80010 type 20000 prot 4 modbase 000000006DE90000
+attached at lvl 1
+IFT count=12 max=512 ctr=26 ovf=0
+exc rva=9000 size=1fc
+mrdata prot=2 type=1000000 state=1000
+VirtualProtect -> 1 op=2 err=0
+IFT n=12 pos=0 mine=000000006DE90000
+  pre0 00007FF6EFA20000 128000
+  pre1 00007FFB082F0000 a3000
+  pre2 00007FFB08460000 14c000
+  pre3 00007FFB08810000 27000
+  pre4 00007FFB08840000 409000
+  pre5 00007FFB08CE0000 129000
+  pre6 00007FFB09040000 cb000
+  pre7 00007FFB09F30000 1de000
+  pre8 00007FFB0A2F0000 31000
+  pre9 00007FFB0A3B0000 a9000
+  pre10 00007FFB0A7D0000 2b000
+  pre11 00007FFB0B150000 26c000
+IFT inserted idx 0 base 000000006DE90000 size 24000
+IFT verified on attempt 0
+hs: first 000002655F886440 end 000002655F88AE10
+hs 0 e=000002655F886440 hl=00007FFB0B328240 hh=a2b84216
+hs tbl 00007FFB0B328220 namelen 14
+hs name='pvk.dll' hash=c494bc5b
+hs wrote hash c494bc5b flags_before=20a2c4
+hs flags_after=20a2c4
+hs live slots 14
+hs h=c494bc5b idx=19 tbl=00007FFB0B328220 bucket=00007FFB0B328350
+hash inserted tbl=00007FFB0B328220 idx=19
+aft 00007FFB0B240A90 pdata 9000/1fc
+RtlAddFunctionTable -> 1
+linked 147456 at 000000006DE90000
+erase done (inline)
+eraser armed on 1192 bytes
+imports+TLS+unwind done BEFORE erase
+erase+stomp finished
+post-erase exportdir rva=c000 size=45 e_lfanew=60
+precheck GMH=0000000000000000 GPA=0000000000000000
+calling PvkStart 000000006DE91400

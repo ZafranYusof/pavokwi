@@ -1,0 +1,10 @@
+=== fasa 7: header arithmetic ===
+sections        : 3
+SizeOfHeaders   : 001e0 (need 001e0)
+headers contain sections: YES
+SizeOfImage     : 020000
+sect align      : 01000  aligned ok: YES
+file align      : 00200
+raw/header overlap: 0
+uncommitted sects  : 0
+RESULT: header arithmetic consistent

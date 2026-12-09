@@ -1,0 +1,9 @@
+=== fasa 3: eraser verify ===
+t0  bytes[0..7] : de c0 de c0 00 00 00 00
+t1  bytes[0..7] : 00 00 00 00 00 00 00 00
+samples         : 300
+MZ seen         : 0
+pattern seen    : 8
+e_lfanew value  : 00000000 (sane = 0x80..0x400)
+sane            : NO
+RESULT: header junk after load

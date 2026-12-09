@@ -1,0 +1,8 @@
+=== fasa 10: header size rules ===
+SizeOfHeaders   : 00200  file align 200
+table really ends: 001e0
+contains table  : YES
+multiple of align: YES
+---
+problems        : 0
+RESULT: header size rules met

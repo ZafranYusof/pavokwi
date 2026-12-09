@@ -1,0 +1,5 @@
+LIBRARY pvk
+EXPORTS
+PvkStart
+pvk_self_base
+pvk_self_size

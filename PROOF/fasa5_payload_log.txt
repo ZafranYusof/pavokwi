@@ -1,0 +1,7 @@
+=== fasa 5: protection verify ===
+step: about to query header
+q header: 48
+header prot: R
+q text: 48
+text prot: RX
+RESULT: prot sampled

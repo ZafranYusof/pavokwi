@@ -1,0 +1,33 @@
+stub up
+base 0000000010000000 exact=1
+mapped 0000000010000000 meta.size 131072 entry 0000000010001330
+exact base - no reloc
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+tls callbacks ptr 000000001000A030 (raw 000000001000A030)
+TLS callbacks run: 2
+unwind registered: 39 entries
+  sec0 va=1000 vs=5944 ch=60000060 -> ok (0)
+  sec1 va=3000 vs=112 ch=c0000040 -> ok (0)
+  sec2 va=4000 vs=2032 ch=40000040 -> ok (0)
+  sec3 va=5000 vs=468 ch=40000040 -> ok (0)
+prot: nsec=20 off=392 seen=20
+idx root deref next
+  root +00 = lx
+  root +08 = lx
+  root +10 = lx
+  root +18 = lx
+  root +20 = lx
+  root +28 = lx
+  root +30 = lx
+idx hash lx placed -996885413 lvl 0
+linked 131072 at 0000000010000000
+erase done (inline)
+eraser armed on 1192 bytes
+imports+TLS+unwind done BEFORE erase
+erase+stomp finished
+calling PvkStart 0000000010001400
+PvkStart returned 1
+payload returned

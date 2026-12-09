@@ -1,0 +1,39 @@
+=== fasa 11: PEB module list ===
+our base        : 000000006E740000
+  slot0 ent=000001CCA7860000
+    +00 = lx
+    +08 = lx
+    +10 = lx
+    +18 = lx
+    +20 = lx
+    +28 = lx
+    +30 = lx
+    +38 = lx
+    +40 = lx
+    +48 = lx
+    +50 = lx
+    +58 = lx
+  FOUND slot 0 namelen 14
+manual walk     : PRESENT (0 entries)
+EnumProcessModules: absent (12 modules)
+GetModuleHandle : 0000000000000000 (want 000000006E740000)
+root 000001CCA75F5200
+realk 0 flags=000000c0 dll=000000006E740000
+realk 1 flags=000022cc dll=00007FF69A760000
+realk 2 flags=0020a2c4 dll=00007FFB0B150000
+realk 3 flags=002ca2cc dll=00007FFB09040000
+realk 4 flags=0028a2cc dll=00007FFB08840000
+realk 5 flags=0028a2ec dll=00007FFB0A3B0000
+  r+00 00007ffb0b327900
+  r+08 000001cca75ef8c0
+  r+10 00007ffb0b327910
+  r+18 000001cca75ed670
+  r+20 00007ffb0a2f0000
+  r+28 00007ffb0a2f8eb0
+  r+30 0000000000031000
+VirtualQuery 48 type a7540cc0
+GetModuleHandleEx(BASE) failed 126
+GetModuleHandleEx failed 126
+getpvk A=0000000000000000 W=0000000000000000 err=126
+FROM_ADDRESS+PIN fail 126
+RESULT: module not listed

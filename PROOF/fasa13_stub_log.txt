@@ -1,0 +1,22 @@
+stub up
+section size 131072
+mapped section at 0000000010000000 exact=1
+base 0000000010000000 exact=1
+mapped 0000000010000000 meta.size 131072 entry 0000000010001330
+pre-commit st=1000 ty=40000
+post-commit st=1000 ty=40000
+exact base - no reloc
+resolved KERNEL32.dll
+resolved msvcrt.dll
+resolved USER32.dll
+imports resolved
+AP base=0000000010000000 @0 st=1000 @1000 st=1000 size=131072
+  dbg: va=1000 pv=6088 size=131072 rgn=zx st=1f000 ty=1000 pr=40000
+  dbg: whole-image protect 0 (87)
+  dbg: retry 0 (87)
+  sec0 va=1000 vs=6088 ch=60000060 -> FAIL (87)
+  sec1 va=3000 vs=112 ch=c0000040 -> ok (0)
+  sec2 va=4000 vs=2128 ch=40000040 -> ok (0)
+  sec3 va=5000 vs=468 ch=40000040 -> ok (0)
+prot: nsec=20 off=392 seen=19 .textprot=4
+tls callbacks ptr 000000001000A030 (raw 000000001000A030)
