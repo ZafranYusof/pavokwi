@@ -542,7 +542,7 @@ static int hash_insert(LDR_ENTRY_MIN *e)
         unsigned int hh = *(unsigned int *)(cur + 0x80);
         logmsg("hs %d e=%p hl=%p hh=%x", k, cur, hl, hh);
         if (hl && (uintptr_t)hl > 0x10000 && hh) {
-            tbl = (unsigned char *)hl - (hh % 22) * 16;
+            tbl = (unsigned char *)hl - (hh & 31) * 16;
             break;
         }
         cur = *(unsigned char **)cur;
@@ -569,19 +569,19 @@ static int hash_insert(LDR_ENTRY_MIN *e)
     logmsg("hs name='%.16ls' hash=%x", e->BaseDllName.Buffer, h);
     *(uint32_t *)((unsigned char *)e + 0x80) = h;
     logmsg("hs wrote hash %x flags_before=%x", h, *(uint32_t *)((unsigned char *)e + 0x68));
-    *(uint32_t *)((unsigned char *)e + 0x68) = 0x0020A2C4;
+    *(uint32_t *)((unsigned char *)e + 0x68) = 0x002CA2CC;
     logmsg("hs flags_after=%x", *(uint32_t *)((unsigned char *)e + 0x68));
 
-    /* table's live range is short; slots beyond it are zero padding. Pick a
-       bucket inside the range that actually has entries. */
+    /* LdrpHashTable is always 32 buckets; the loader indexes with hash & 0x1F.
+       (An earlier version used %22 and the entry landed where lookups never go.) */
     unsigned int live = 0;
-    for (unsigned int z = 0; z < 22; z++) {
+    for (unsigned int z = 0; z < 32; z++) {
         unsigned char *bp = (unsigned char *)tbl + z * 16;
         void *v = *(void **)bp;
         if (v) live = z + 1;
     }
     logmsg("hs live slots %u", live);
-    unsigned int bi = h % 22;   /* payload uses %22 too; live range varies per run */
+    unsigned int bi = h & 31;
     unsigned char *bucket = (unsigned char *)tbl + bi * 16;
     logmsg("hs h=%x idx=%u tbl=%p bucket=%p", h, bi, tbl, bucket);
     if (prot) prot(0);
@@ -717,7 +717,11 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
     WCHAR *namebuf = (WCHAR *)VirtualAlloc(0, 64*sizeof(WCHAR), MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
     if (!namebuf) return 0;
     unsigned int n = 0;
-    while (name[n] && n < 60) { namebuf[n] = name[n]; n++; }
+    while (name[n] && n < 60) {
+        WCHAR c = name[n];
+        if (c >= 'a' && c <= 'z') c -= 32;   /* loader compares uppercase */
+        namebuf[n] = c; n++;
+    }
     namebuf[n] = 0;
     WCHAR *fullbuf = (WCHAR *)VirtualAlloc(0, MAX_PATH*sizeof(WCHAR), MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
     if (!fullbuf) return 0;
@@ -731,7 +735,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
     e->EntryPoint  = base;
     e->SizeOfImage = size;
     logmsg("flags pre-set e=%p raw68=%x", (void*)e, *(uint32_t *)((unsigned char *)e + 0x68));
-    e->Flags = 0x0020A2C4;
+    e->Flags = 0x002CA2CC;
     logmsg("flags post-set raw68=%x", *(uint32_t *)((unsigned char *)e + 0x68));
     e->BaseDllName.Length = (USHORT)(n * sizeof(WCHAR));
     e->BaseDllName.MaximumLength = (USHORT)(n * sizeof(WCHAR) + sizeof(WCHAR));
