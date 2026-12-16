@@ -569,7 +569,8 @@ static int hash_insert(LDR_ENTRY_MIN *e)
     logmsg("hs name='%.16ls' hash=%x", e->BaseDllName.Buffer, h);
     *(uint32_t *)((unsigned char *)e + 0x80) = h;
     logmsg("hs wrote hash %x flags_before=%x", h, *(uint32_t *)((unsigned char *)e + 0x68));
-    *(uint32_t *)((unsigned char *)e + 0x68) = 0x002CA2CC;
+    *(uint32_t *)((unsigned char *)e + 0x68) = 0x0020A2C4;
+    *(uint16_t *)((unsigned char *)e + 0x6C) = 0xFFFF;   /* nt has 0000ffff here */
     logmsg("hs flags_after=%x", *(uint32_t *)((unsigned char *)e + 0x68));
 
     /* LdrpHashTable is always 32 buckets; the loader indexes with hash & 0x1F.
@@ -735,7 +736,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
     e->EntryPoint  = base;
     e->SizeOfImage = size;
     logmsg("flags pre-set e=%p raw68=%x", (void*)e, *(uint32_t *)((unsigned char *)e + 0x68));
-    e->Flags = 0x002CA2CC;
+    e->Flags = 0x0020A2C4;
     logmsg("flags post-set raw68=%x", *(uint32_t *)((unsigned char *)e + 0x68));
     e->BaseDllName.Length = (USHORT)(n * sizeof(WCHAR));
     e->BaseDllName.MaximumLength = (USHORT)(n * sizeof(WCHAR) + sizeof(WCHAR));
@@ -761,6 +762,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
         last->Flink = mine[i];
         h[i]->Blink = mine[i];
     }
+    *(void **)((unsigned char *)e + 0xF8) = base;   /* nt: own base here */
     logmsg("gb=%p", g_baseidx);
     index_insert_by_base(base, e);
     ift_insert(base, size);
