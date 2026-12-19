@@ -762,6 +762,13 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
         last->Flink = mine[i];
         h[i]->Blink = mine[i];
     }
+    /* ntdll's own entry has a self-linked LIST_ENTRY at +0x98 and 0xFFFFFFFF at +0xB0 */
+    {
+        unsigned char *nd = (unsigned char *)e + 0x98;
+        *(unsigned char **)(nd + 0x00) = nd;   /* Flink = self */
+        *(unsigned char **)(nd + 0x08) = nd;   /* Blink = self */
+        *(unsigned int  *)(nd + 0x18) = 0xFFFFFFFF;
+    }
     *(void **)((unsigned char *)e + 0xF8) = base;   /* nt: own base here */
     logmsg("gb=%p", g_baseidx);
     index_insert_by_base(base, e);
