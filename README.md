@@ -32,8 +32,8 @@ recorded RVA; the stub does not need rebuilding for a different payload.
 The stub erases the payload header before calling `PvkStart`, so:
 
 - **Do not** check `MZ` at `base` — it is already zeroed
-- **Do not** call `GetModuleHandle` on yourself — the loader APIs do not see a manually mapped
-  module (`EnumProcessModules` omits it too)
+- **Do** call `GetModuleHandle` on yourself — the stub registers the module in the loader's
+  hash table so name lookups resolve
 - **Do** take `base` from the argument
 - **Do** resolve foreign imports normally (`LoadLibrary` + `GetProcAddress` on *other* modules)
 - `export_rva` is the second argument; it lets you walk your own export table after the wipe
@@ -75,8 +75,9 @@ Only things that were measured and held.
 
 Working for payloads that follow the rules above. Not done:
 
-- `GetModuleHandle(own name)` still returns 0 — a name-path problem through an XOR-encoded
-  RB-tree, tracked but unsolved
+- `GetModuleHandle(own name)` works — the stub writes the loader's hash (`h*0x1003f+upper`,
+  stored at entry+0x108) and links the entry into `LdrpHashTable` (ntdll+0x1d80e0, 32 buckets);
+  the `DdagNode` state must be >= 7 or the lookup rejects the match
 - no anti-analysis, no signature work
 - tested only on Windows 11 26300, one machine, no AV present
 

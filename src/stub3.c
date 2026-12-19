@@ -539,7 +539,7 @@ static int hash_insert(LDR_ENTRY_MIN *e)
         if (!VirtualQuery(cur, &mb, sizeof mb) || mb.State != MEM_COMMIT) break;
         if (*(void **)(cur + 0x30) != (void *)ntm0) { cur = *(unsigned char **)cur; continue; }
         unsigned char *hl = *(unsigned char **)(cur + 0x70);
-        unsigned int hh = *(unsigned int *)(cur + 0x80);
+        unsigned int hh = *(unsigned int *)(cur + 0x108);
         logmsg("hs %d e=%p hl=%p hh=%x", k, cur, hl, hh);
         if (hl && (uintptr_t)hl > 0x10000 && hh) {
             tbl = (unsigned char *)hl - (hh & 31) * 16;
@@ -551,26 +551,23 @@ static int hash_insert(LDR_ENTRY_MIN *e)
     logmsg("hs tbl %p namelen %u", tbl, e->BaseDllName.Length);
 
     /* hash the name actually stored in this entry, via the OS routine */
+    /* loader hash: h = h*0x1003f + uppercase(char) - matches LdrGetDllHandleByName */
     uint32_t h = 0;
-    typedef long (__stdcall *pHash)(void *, unsigned char, unsigned long, unsigned long *);
-    pHash hf; unsigned long hv = 0; long hs;
-    hf = (pHash)GetProcAddress(ntm, "RtlHashUnicodeString");
-    if (hf) {
-        hs = hf(&e->BaseDllName, 1, 0, &hv);
-        if (hs == 0 && hv) h = (uint32_t)hv;
-    }
-    if (!h) {
-        for (unsigned int k = 0; k < e->BaseDllName.Length / 2; k++) {
-            WCHAR c = e->BaseDllName.Buffer[k];
-            if (c >= L'a' && c <= L'z') c -= 32;
-            h = h * 65599u + (uint32_t)c;
-        }
+    for (unsigned int k = 0; k < e->BaseDllName.Length / 2; k++) {
+        WCHAR c = e->BaseDllName.Buffer[k];
+        if (c >= L'a' && c <= L'z') c -= 32;
+        h = h * 0x1003fu + (uint32_t)c;
     }
     logmsg("hs name='%.16ls' hash=%x", e->BaseDllName.Buffer, h);
-    *(uint32_t *)((unsigned char *)e + 0x80) = h;
+    *(uint32_t *)((unsigned char *)e + 0x108) = h;
     logmsg("hs wrote hash %x flags_before=%x", h, *(uint32_t *)((unsigned char *)e + 0x68));
     *(uint32_t *)((unsigned char *)e + 0x68) = 0x0020A2C4;
     *(uint16_t *)((unsigned char *)e + 0x6C) = 0xFFFF;   /* nt has 0000ffff here */
+    /* DdagNode state must be >= 7 or the lookup rejects the match */
+    {
+        unsigned char *dd = *(unsigned char **)((unsigned char *)e + 0x98);
+        if (dd) *(uint32_t *)(dd + 0x38) = 9;
+    }
     logmsg("hs flags_after=%x", *(uint32_t *)((unsigned char *)e + 0x68));
 
     /* LdrpHashTable is always 32 buckets; the loader indexes with hash & 0x1F.
