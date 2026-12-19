@@ -41,7 +41,7 @@ __declspec(dllexport) BOOL WINAPI PvkStart(void *base, void *er)
     }
     if (!slot) { lg("h: slot tiada\r\n"); return TRUE; }
     lg("h: slot jumpa\r\n");
-    /* find the real table: a bucket whose Flink == hl. tbl = that slot - 18*16. */
+    /* find a slot whose value == hl, then dump the surrounding structure */
     unsigned char *tbl = 0;
     MEMORY_BASIC_INFORMATION m2 = {0};
     unsigned char *a2 = 0;
@@ -51,7 +51,7 @@ __declspec(dllexport) BOOL WINAPI PvkStart(void *base, void *er)
             unsigned char *p = (unsigned char *)m2.BaseAddress;
             for (unsigned long k = 0; k + 8 <= m2.RegionSize; k += 8) {
                 if (*(unsigned char **)(p + k) == hl) {
-                    tbl = (p + k) - 18*16;
+                    tbl = p + k;   /* this is the slot, not the table */
                     break;
                 }
             }
@@ -59,21 +59,16 @@ __declspec(dllexport) BOOL WINAPI PvkStart(void *base, void *er)
         if (tbl) break;
         a2 = (unsigned char *)m2.BaseAddress + m2.RegionSize;
     }
-    if (!tbl) { lg("h: tbl tiada\r\n"); return TRUE; }
-    {
-        unsigned char *f18 = *(unsigned char **)(tbl + 18*16);
-        wsprintfA(q, "h: tbl=%p b18.Flink=%p k32hl=%p\r\n", tbl, f18, hl);
+    if (!tbl) { lg("h: slot tiada\r\n"); return TRUE; }
+    /* dump 40 slots around the found slot */
+    for (int z = -20; z <= 20; z++) {
+        wsprintfA(q, "h: s%03d %p\r\n", z + 100, *(unsigned char **)(tbl + z*8));
         lg(q);
     }
-    lg("h: tbl ok\r\n");
+    lg("h: slot ok\r\n");
     lg("h: sebelum insert\r\n");
     lg("h: sebelum bp\r\n");
-    for (int z = 0; z < 32; z++) {
-        wsprintfA(q, "h: t%02d %p %p\r\n", z,
-                  *(unsigned char **)(tbl + z*16), *(unsigned char **)(tbl + z*16 + 8));
-        lg(q);
-    }
-    unsigned char *bp = tbl + 27*16;
+    unsigned char *bp = tbl;   /* placeholder */
     unsigned char *ourshl = ourse + 0x70;
     lg("h: sebelum first\r\n");
     /* bucket head bp is a LIST_ENTRY anchor: Flink -> first element.
