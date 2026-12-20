@@ -881,8 +881,9 @@ static void stomp_header(unsigned char *base, IMG *m)
     if (!m->rs_size) { tab[2] = tab[3]; nsec_out = 3; }
     if (rsrc_va && rsrc_va == 0xC000) { tab[3].va = 0xC200; }
 
-    /* DOS area: zeros, then e_lfanew */
+    /* DOS area: zeros, then e_lfanew - keep the MZ magic, RtlImageNtHeaderEx checks it */
     for (unsigned int k = 0; k < n; k++) base[k] = 0;
+    base[0] = 'M'; base[1] = 'Z';
 
     /* fake PE at 0x60 */
     unsigned char *pe = base + 0x60;
@@ -896,6 +897,7 @@ static void stomp_header(unsigned char *base, IMG *m)
     unsigned char *opt = pe + 24;
     for (int k = 0; k < 0xF0; k++) opt[k] = 0;
     *(unsigned short*)(opt + 0)  = 0x20B;            /* PE32+     */
+    *(unsigned int  *)(opt + 0x6C) = 16;             /* NumberOfRvaAndSizes - RtlImageDirectoryEntryToData rejects index 0 when this is 0 */
     *(unsigned int  *)(opt + 16) = m->prev_va;       /* entry     */
     *(unsigned int  *)(opt + 32) = 0x1000;           /* sect align*/
     *(unsigned int  *)(opt + 36) = 0x200;            /* file align*/
