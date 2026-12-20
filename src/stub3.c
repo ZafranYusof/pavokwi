@@ -328,7 +328,8 @@ typedef struct {
 /* insert an entry into LdrpModuleBaseAddressIndex, keyed on DllBase */
 /* The module index is a single XOR-encoded root pointer inside .mrdata, and the
    node itself lives in the entry at +0xC8. Decode/encode must mirror ntdll. */
-typedef struct { void *L, *R; unsigned char pad[16]; void *DllBase; uintptr_t Hash; } IDXNODE;
+/* layout verified against ntdll at runtime: DllBase at +0x30, hash at +0x38 */
+typedef struct { void *L, *R; unsigned char pad[32]; void *DllBase; uintptr_t Hash; } IDXNODE;
 
 
 
@@ -603,6 +604,7 @@ static int hash_insert(LDR_ENTRY_MIN *e)
 
 /* Walk LdrpModuleBaseAddressIndex from the PEB slot and splice our entry in.
    The node lives inside the entry at +0xC8; the tree only needs Left/Right. */
+static unsigned char *find_ldr_entry(void *dllbase);
 static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
 {
     /* LdrpModuleBaseAddressIndex is an RTL_RB_TREE { Root, Min, Max } at a
@@ -624,6 +626,23 @@ static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
        own.  The loader reads more than {L,R,DllBase,Hash} out of a node while
        walking the index, so a hand-made zeroed node crashes it later (e.g. on
        the next LoadLibrary). */
+    /* The entry<->node deltas are build-specific.  Validate them without
+       walking the tree (a garbage child pointer there is an instant AV):
+       take the root node, read its DllBase, find that module's real loader
+       entry, and check the two offsets agree.  If this Windows build lays the
+       structures out differently we bail instead of corrupting the loader. */
+    {
+        IDXNODE *rootn = (IDXNODE *)root;
+        void *rdll = rootn->DllBase;
+        unsigned char *rent = find_ldr_entry(rdll);
+        long off = rent ? (long)((unsigned char *)rootn - rent) : -1;
+        if (!rent || off != 0xC8) {
+            logmsg("layout check FAILED: root=%p dll=%p entry=%p delta=%ld (want 0xC8) - not linking",
+                   rootn, rdll, rent, off);
+            return 0;
+        }
+        logmsg("layout check ok: index node at entry+0x%lx (root dll=%p)", off, rdll);
+    }
     IDXNODE *node = (IDXNODE *)((unsigned char *)e + 0xC8);
     {
         unsigned char *k = (unsigned char *)GetModuleHandleA("kernel32.dll");
@@ -631,7 +650,7 @@ static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
         if (k) {
             peb = 0; __asm__ volatile("movq %%gs:0x60, %0" : "=r"(peb));
             unsigned char *l2 = *(unsigned char **)(peb + 0x18);
-            unsigned char *h = *(unsigned char **)(l2 + 0x10);
+            unsigned char *h = *(unsigned char **)(l2 + 0x20);
             unsigned char *q = *(unsigned char **)h;
             for (int g = 0; g < 200 && q != h; g++) {
                 unsigned char *ent = (unsigned char *)q - 0x10;
@@ -795,11 +814,12 @@ static unsigned char *find_ldr_entry(void *dllbase)
     if (!peb) return 0;
     unsigned char *ldr = *(unsigned char **)(peb + 0x18);
     if (!ldr) return 0;
-    unsigned char *h = *(unsigned char **)(ldr + 0x10);
+    unsigned char *h = *(unsigned char **)(ldr + 0x20);   /* InMemoryOrderModuleList */
     unsigned char *q = *(unsigned char **)h;
     for (int g = 0; g < 300 && q != h; g++) {
         unsigned char *ent = q - 0x10;
         if (*(void **)(ent + 0x30) == dllbase) return ent;
+        if (getenv("PVK_DBG")) logmsg("  ldr walk %d ent=%p base=%p want=%p", g, ent, *(void **)(ent + 0x30), dllbase);
         q = *(unsigned char **)q;
     }
     return 0;
@@ -883,7 +903,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
             peb = 0; __asm__ volatile("movq %%gs:0x60, %0" : "=r"(peb));
             unsigned char *l2 = *(unsigned char **)(peb + 0x18);
             /* walk the load-order list for kernel32 */
-            unsigned char *h = *(unsigned char **)(l2 + 0x10);
+            unsigned char *h = *(unsigned char **)(l2 + 0x20);
             unsigned char *q = *(unsigned char **)h;
             for (int g = 0; g < 200 && q != h; g++) {
                 unsigned char *ent = (unsigned char *)q - 0x10;

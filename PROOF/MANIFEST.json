@@ -518,7 +518,7 @@
   ]
  },
  "fasa_hardening": {
-  "tarikh": "2026-12-20T17:40:15",
+  "tarikh": "2026-12-20T18:05:38",
   "status": "LULUS",
   "perubahan": "base index insert jadi opt-in (PVK_LINK), selfcheck suite ditambah",
   "bukti": [
@@ -534,7 +534,10 @@
    "FreeLibrary 20 pusingan + reload winhttp = alamat sama, tiada crash",
    "6 payload serentak = semua rc 0",
    "preferred base lain (0x20000000, 0x180000000 rebased, fixed-base tanpa reloc) = OK",
-   "COM apartment + CoCreateInstance(IShellLink) + SHGetDesktopFolder dalam payload = OK"
+   "COM apartment + CoCreateInstance(IShellLink) + SHGetDesktopFolder dalam payload = OK",
+   "layout runtime check: index node disahkan entry+0xC8 sebelum insert (gagal selamat pada build lain)",
+   "IDXNODE layout disahkan pada ntdll hidup: DllBase +0x30, hash +0x38",
+   "PEB->Ldr walk guna InMemoryOrderModuleList (entry+0x10), bukan InLoadOrder"
   ],
   "had": [
    "base index insert merosakkan LoadLibrary kemudian -> kekal opt-in",

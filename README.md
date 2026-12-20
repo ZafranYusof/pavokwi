@@ -110,3 +110,16 @@ Working for payloads that follow the rules above. Not done:
 
 `PROOF/` holds run logs per phase, with `MANIFEST.json` recording the success rate of each
 experiment.
+
+## Runtime layout validation
+
+The loader structures the stub touches are validated at run time instead of being
+trusted blindly: `find_ldr_entry` resolves a module's real `LDR_DATA_TABLE_ENTRY`
+through `PEB->Ldr->InMemoryOrderModuleList` (links live at `entry+0x10`), and
+`index_insert_by_base` checks that the base-index node really sits at
+`entry+0xC8` before writing anything. On a Windows build with a different layout
+it logs `layout check FAILED ... not linking` and skips the insert instead of
+corrupting the loader.
+
+`IDXNODE` is `{L, R, pad[32], DllBase, Hash}` - `DllBase` at `+0x30`, hash at `+0x38`,
+confirmed against the live ntdll tree.
