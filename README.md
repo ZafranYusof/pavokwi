@@ -34,11 +34,14 @@ The stub erases the payload header before calling `PvkStart`, so:
 - **Do not** check `MZ` at `base` — it is already zeroed
 - **Do** call `GetModuleHandle` on yourself — the stub registers the module in the loader's
   hash table so name lookups resolve
-- **Do** call `GetProcAddress` on your own handle if you like — the stub also links the entry
-  into `LdrpModuleBaseAddressIndex`, so `LdrFindEntryForAddress` resolves it
-- `src/pvk_self.c` still ships as a loader-free fallback (`pvk_resolve(base, "Name")` /
-  `pvk_resolve_ord(base, n)`): it walks the export table by hand when you want zero dependency
-  on loader state
+- **Do not** rely on `GetProcAddress` with your own handle. The stub registers the module in
+  the loader's hash table (so `GetModuleHandle` works) but NOT in
+  `LdrpModuleBaseAddressIndex`, because inserting an entry there corrupts the loader: the next
+  `LoadLibrary` (e.g. `amsi.dll`) walks the index and crashes inside ntdll. `PVK_LINK=1` opts
+  in for experiments only.
+- **Do** resolve your own exports with `src/pvk_self.c`:
+  `pvk_resolve(base, "Name")` / `pvk_resolve_ord(base, n)` walks the export table by hand
+  (name -> ordinal -> address, honouring the export Base) with zero dependency on loader state
 - **Do** take `base` from the argument
 - **Do** resolve foreign imports normally (`LoadLibrary` + `GetProcAddress` on *other* modules)
 - `export_rva` is the second argument; it lets you walk your own export table after the wipe
@@ -89,10 +92,12 @@ Working for payloads that follow the rules above. Not done:
   stored at entry+0x108) and links the entry into `LdrpHashTable` (ntdll+0x1d80e0, 32 buckets);
   the `DdagNode` state must be >= 7 or the lookup rejects the match.  The DdagNode lives in its
   own buffer (not inside the entry) so its state write cannot clobber the rb-node child pointer
-- `GetProcAddress(own handle, ...)` works: the entry is spliced into the base-index
-  `RTL_RB_TREE` at `ntdll+0x1d7480` (node at `entry+0xC8`, key = `DllBase`).
-  Verified after the header erase: `GetProcAddress(gmh, "PvkStart") = 0x60711400` and
-  `LdrFindEntryForAddress(base) = STATUS_SUCCESS`
+- `GetProcAddress(own handle, ...)` does NOT work by default: `LdrFindEntryForAddress` only
+  knows modules in `LdrpModuleBaseAddressIndex` and a spliced module is not there
+  (`st=c0000135`). Inserting one is possible (`PVK_LINK=1`, node at `entry+0xC8`, tree header at
+  `ntdll+0x1d7480` on build 26300) and makes both `LdrFindEntryForAddress` and
+  `GetProcAddress(self)` succeed, but it makes a later `LoadLibrary` crash inside ntdll - so it
+  is opt-in, not default
 - `find_base_index()` does NOT hardcode the slot: it walks ntdll's committed, writable
   memory regions looking for a pointer to a tree containing BOTH ntdll and kernel32
   (a look-alike table cannot satisfy that).  Every read is bounds-checked with

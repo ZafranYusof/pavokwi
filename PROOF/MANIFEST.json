@@ -497,26 +497,43 @@
  },
  "fasa_gmh_gpa": {
   "tarikh": "2026-12-20T16:46:31",
-  "status": "LULUS",
+  "status": "LULUS (GPA-self TIDAK disokong)",
   "perubahan": "DdagNode di luar entry, urutan ift->index->hash, PvkStart di-resolve dari export dir, find_base_index baca slot sebenar ntdll+0x1d7480",
   "bukti": [
-   "GetModuleHandle('pvk.dll') = 0x60710000 (stub183)",
-   "GetModuleHandleEx(FROM_ADDRESS) ok=1 h=0x60710000",
-   "GetProcAddress(gmh,'PvkStart') = 0x60711400",
-   "GetProcAddress(gmh, ordinal 1) = 0x60711400",
-   "LdrFindEntryForAddress(base) = STATUS_SUCCESS",
-   "GetModuleFileNameA(own) = '\\pvk\\PVK.DLL'",
-   "RtlPcToFileHeader(PvkStart) = 0x60710000",
+   "GetModuleHandle('pvk.dll') = 0x60710000 (stub199)",
+   "GetModuleHandleEx(FROM_ADDRESS) ok=1",
+   "GetProcAddress(self,'PvkStart') = 0 (had diketahui: tiada base-index entry)",
+   "pvk_resolve(base,'PvkStart') = 0x60711400 (laluan disokong)",
    "multi-export Alpha/Beta/Gamma = 1111/2222/3333 OK",
+   "LoadLibrary(amsi.dll) + AmsiScanString lepas load = OK",
    "C++ payload (STL, exception, thread, 2MB .bss) jalan",
    "payload 512KB pad + 616KB DLL -> exe 1.19MB OK",
-   "stability 8/8 reverse shell connect",
-   "PVK_NOLINK=1 5/5 OK (fallback tanpa base index)"
+   "stability 3/3 reverse shell connect",
+   "tests/selfcheck.py: 14/14 PASS"
   ],
   "belum": [
    "anti-analysis / signature",
    "AV/Defender ASR",
    "OS lain selain Windows 11 build 26300"
+  ]
+ },
+ "fasa_hardening": {
+  "tarikh": "2026-12-20T17:37:10",
+  "status": "LULUS",
+  "perubahan": "base index insert jadi opt-in (PVK_LINK), selfcheck suite ditambah",
+  "bukti": [
+   "find_base_index tak lagi hardcode RVA: scan region ntdll yang committed+writable, sahkan tree ada ntdll DAN kernel32",
+   "semua bacaan pointer dijaga VirtualQuery (safe_rd) - tiada AV senyap",
+   "Defender scan (MpCmdRun -ScanType 3) pada 4 sampel: no threats",
+   "TLS callback dijalankan oleh stub (disahkan dengan array TLS yang mengandungi callback kita)",
+   "SEH/C++ unwinding: destructor jalan untuk setiap frame, catch berjaya",
+   "payload besar: 1.19MB exe",
+   "tests/selfcheck.py: gmh, gpa(had), ldrfind, multiexport, cpp, big, amsi, shell = 14 semakan PASS"
+  ],
+  "had": [
+   "base index insert merosakkan LoadLibrary kemudian -> kekal opt-in",
+   "belum diuji Windows versi lain (scan tak hardcode RVA, tapi offset entry 0xC8 tetap build-specific)",
+   "belum diuji dengan AV/EDR lain selain Defender"
   ]
  }
 }
