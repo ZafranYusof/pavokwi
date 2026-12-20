@@ -518,7 +518,7 @@
   ]
  },
  "fasa_hardening": {
-  "tarikh": "2026-12-20T18:05:38",
+  "tarikh": "2026-12-20T18:40:22",
   "status": "LULUS",
   "perubahan": "base index insert jadi opt-in (PVK_LINK), selfcheck suite ditambah",
   "bukti": [
@@ -537,7 +537,10 @@
    "COM apartment + CoCreateInstance(IShellLink) + SHGetDesktopFolder dalam payload = OK",
    "layout runtime check: index node disahkan entry+0xC8 sebelum insert (gagal selamat pada build lain)",
    "IDXNODE layout disahkan pada ntdll hidup: DllBase +0x30, hash +0x38",
-   "PEB->Ldr walk guna InMemoryOrderModuleList (entry+0x10), bukan InLoadOrder"
+   "PEB->Ldr walk guna InMemoryOrderModuleList (entry+0x10), bukan InLoadOrder",
+   "pvk_resolve ikut forwarder export: kernel32!HeapAlloc == HeapAlloc sebenar (match=1)",
+   "BaseDllName UNICODE_STRING offset betul: Length +0x58, Buffer +0x60",
+   "selfcheck 31 semakan PASS (tiada alamat base hardcode - regex + konsistensi)"
   ],
   "had": [
    "base index insert merosakkan LoadLibrary kemudian -> kekal opt-in",

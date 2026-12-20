@@ -11,7 +11,7 @@ blocking the suite.
 
 Requires: gcc on PATH (C:\msys64\mingw64\bin by default), Windows x64.
 """
-import os, subprocess, sys, time, socket, importlib.util
+import os, re, subprocess, sys, time, socket, importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "out")
@@ -70,12 +70,21 @@ def assert_lines(name, text, needles):
     for n in needles:
         check("%s: %s" % (name, n), n in text, text.strip()[:300])
 
+def assert_regex(name, text, pattern, want=True):
+    found = re.search(pattern, text) is not None
+    check("%s: /%s/" % (name, pattern), found == want, text.strip()[:300])
+
 CHECKS = {}
 
 def test_gmh():
     exe = exe_for(cc("t49.c", "sc_gmh.dll"), "sc_gmh.exe")
     text, rc, alive = run(exe)
-    assert_lines("gmh", text, ["GetModuleHandle(pvk.dll)=0000000060710000", "GetModuleHandle(PVK.DLL)=0000000060710000"])
+    # the mapped base is chosen at run time, so match any non-zero address and
+    # require both spellings to agree
+    assert_regex("gmh", text, r"GetModuleHandle\(pvk\.dll\)=[0-9A-F]{16} base=[0-9A-F]{16}")
+    assert_regex("gmh", text, r"GetModuleHandle\(PVK\.DLL\)=[0-9A-F]{16}")
+    m = re.findall(r"GetModuleHandle\((?:pvk|PVK)\.(?:dll|DLL)\)=([0-9A-F]{16})", text)
+    check("gmh: both spellings return the same base", len(m) == 2 and m[0] == m[1] and m[0] != "0000000000000000", str(m))
 
 def test_gpa():
     # KNOWN LIMIT: GetProcAddress(self, ...) needs an entry in
@@ -85,7 +94,8 @@ def test_gpa():
     # payload survives the failed lookup.
     exe = exe_for(cc("t64.c", "sc_gpa.dll"), "sc_gpa.exe")
     text, rc, alive = run(exe)
-    assert_lines("gpa", text, ["gmh=0000000060710000", "GPA(PvkStart)=0000000000000000"])
+    assert_regex("gpa", text, r"gmh=[0-9A-F]{16}")
+    assert_lines("gpa", text, ["GPA(PvkStart)=0000000000000000"])
     check("gpa: process did not crash", rc == 0, "rc=%s" % rc)
 
 def test_ldrfind():
@@ -99,7 +109,8 @@ def test_ldrfind():
 def test_multiexport():
     exe = exe_for(cc("t69.c", "sc_mx.dll", objs=(os.path.join(SRC, "pvk_self.c"),)), "sc_mx.exe")
     text, rc, alive = run(exe)
-    assert_lines("multiexport", text, ["Alpha -> 0000000060711400 r=1111 OK", "ok=3/3"])
+    assert_lines("multiexport", text, ["Alpha -> ", "r=1111 OK", "r=2222 OK", "r=3333 OK", "ok=3/3"])
+    assert_regex("multiexport", text, r"Nope -> 0{16}")
 
 def test_cpp():
     exe = exe_for(cc("t70.cpp", "sc_cpp.dll", cpp=True), "sc_cpp.exe")
@@ -138,6 +149,13 @@ def test_com():
     assert_lines("com", text, ["CoInit hr=00000000", "CoCreate IShellLink hr=00000000",
                                "notepad.exe", "ok=2"])
 
+def test_forwarder():
+    # pvk_resolve must follow forwarded exports (kernel32!HeapAlloc ->
+    # api-ms-win-core-heap-l1-1-0 -> ntdll!RtlAllocateHeap), not return garbage
+    exe = exe_for(cc("t86.c", "sc_fw.dll", objs=(os.path.join(SRC, "pvk_self.c"),)), "sc_fw.exe")
+    text, rc, alive = run(exe, seconds=10)
+    assert_lines("forwarder", text, ["match=1"])
+
 def test_shell():
     exe = exe_for(cc("revc.c", "sc_rev.dll"), "sc_rev.exe")
     ok = 0
@@ -159,7 +177,7 @@ def test_shell():
 
 CHECKS = {"gmh": test_gmh, "gpa": test_gpa, "ldrfind": test_ldrfind,
           "multiexport": test_multiexport, "cpp": test_cpp, "big": test_big,
-          "amsi": test_amsi, "heavy": test_heavy, "unload": test_unload, "com": test_com,
+          "amsi": test_amsi, "heavy": test_heavy, "unload": test_unload, "com": test_com, "forwarder": test_forwarder,
           "shell": test_shell}
 
 def main(argv):

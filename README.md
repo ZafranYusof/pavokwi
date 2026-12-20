@@ -123,3 +123,22 @@ corrupting the loader.
 
 `IDXNODE` is `{L, R, pad[32], DllBase, Hash}` - `DllBase` at `+0x30`, hash at `+0x38`,
 confirmed against the live ntdll tree.
+
+## Resolving your own exports
+
+Use `src/pvk_self.c` - it needs nothing from the loader:
+
+    void *pvk_resolve(void *base, const char *name);   // case-insensitive
+    void *pvk_resolve_ord(void *base, unsigned ord);   // real ordinal
+
+It walks name -> ordinal -> address table and **follows forwarded exports**
+(`kernel32!HeapAlloc` -> `api-ms-win-core-heap-l1-1-0` -> `ntdll!RtlAllocateHeap`)
+by finding the target module in `PEB->Ldr` and recursing. Without that, a
+forwarded export silently returns a pointer into the export directory (garbage
+that looks like a real address).
+
+`GetProcAddress(self, ...)` still does NOT work and cannot be made to work
+safely: ntdll's `LdrGetProcedureAddressForCaller` resolves the handle through
+`LdrpModuleBaseAddressIndex`, and inserting our entry there corrupts the loader
+(a later `LoadLibrary`, e.g. `amsi.dll`, crashes inside ntdll). `LdrFindEntryForAddress`
+is not even on that path, so hooking it changes nothing - verified.
