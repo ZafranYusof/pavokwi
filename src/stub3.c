@@ -1115,7 +1115,28 @@ int main(void)
     { DWORD o2 = 0; VirtualProtect(img, meta.prev_off, PAGE_READONLY, &o2); }
 
     typedef BOOL (WINAPI *PFN)(void *, void *);
-    unsigned char *dm = img + PVK_ENTRY;         /* exported PvkStart */
+    /* resolve "PvkStart" from the stored export directory: linkers put exports in
+       alphabetical (or declaration) order, so a fixed RVA is wrong as soon as a
+       payload exports more than one name.  Fall back to PVK_ENTRY. */
+    unsigned char *dm = 0;
+    if (g_export_rva) {
+        unsigned char *ed = img + g_export_rva;
+        unsigned int nnam = *(unsigned int *)(ed + 0x18), anam = *(unsigned int *)(ed + 0x20);
+        unsigned int afun = *(unsigned int *)(ed + 0x1C), aord = *(unsigned int *)(ed + 0x24);
+        const char *want = "PvkStart";
+        for (unsigned int i = 0; i < nnam && !dm; i++) {
+            const char *en = (const char *)(img + *(unsigned int *)(img + anam + i * 4));
+            unsigned int k = 0;
+            while (want[k] && en[k] == want[k]) k++;
+            if (!want[k]) {
+                unsigned short o = *(unsigned short *)(img + aord + i * 2);
+                unsigned int rva = *(unsigned int *)(img + afun + o * 4);
+                if (rva) dm = img + rva;
+            }
+        }
+        logmsg("resolved PvkStart -> %p (export_rva=%x)", dm, g_export_rva);
+    }
+    if (!dm) dm = img + PVK_ENTRY;
     {   unsigned int lf3 = *(unsigned int *)(img + 0x3C);
         unsigned int er3 = *(unsigned int *)(img + lf3 + 24 + 112 + 0);
         unsigned int es3 = *(unsigned int *)(img + lf3 + 24 + 112 + 4);

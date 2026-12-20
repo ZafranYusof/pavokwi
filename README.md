@@ -34,6 +34,9 @@ The stub erases the payload header before calling `PvkStart`, so:
 - **Do not** check `MZ` at `base` — it is already zeroed
 - **Do** call `GetModuleHandle` on yourself — the stub registers the module in the loader's
   hash table so name lookups resolve
+- **Do** resolve your own exports with `pvk_resolve(base, "Name")` / `pvk_resolve_ord(base, n)`
+  (`src/pvk_self.c`) — `GetProcAddress(self, ...)` returns 0 because `LdrFindEntryForAddress`
+  never sees a module the loader did not map (use the `export_rva` arg only for a quick walk)
 - **Do** take `base` from the argument
 - **Do** resolve foreign imports normally (`LoadLibrary` + `GetProcAddress` on *other* modules)
 - `export_rva` is the second argument; it lets you walk your own export table after the wipe
@@ -64,8 +67,13 @@ Kept here because each one disguised itself as something else.
 
 Only things that were measured and held.
 
-- `PEB_LDR_DATA` lists: `+0x10` load, `+0x20` memory, `+0x30` init
-- `LDR_DATA_TABLE_ENTRY`: `DllBase +0x30`, `SizeOfImage +0x40`, `BaseDllName +0x58`, `Flags +0x68`, `HashLinks +0x70`, hash `+0x80`
+- `PEB_LDR_DATA` lists: `+0x10` load, `+0x20` memory, `+0x30` init. `ldr+0x28` is
+  `InMemoryOrderModuleList.Blink` — NOT the module index (writing there corrupts the list)
+- `LdrpModuleBaseAddressIndex` root pointer: `*(ntdll + 0x1d7480)` (build 26300), node at
+  `entry+0xC8`; `entry+0xD0` doubling as the rb-node Right child is why `DdagNode` must not be
+  self-linked inside the entry
+- `LDR_DATA_TABLE_ENTRY`: `DllBase +0x30`, `SizeOfImage +0x40`, `BaseDllName +0x48` (Length),
+  `+0x50` (Buffer), `FullDllName +0x58`, `Flags +0x68`, `HashLinks +0x70`, hash `+0x108`
 - `KiUserInvertedFunctionTable` is exported by ntdll; header `Count +0x00`, `MaxCount +0x04` (512), `Counter +0x08`
 - `RtlHashUnicodeString` is `(PUNICODE_STRING, BOOLEAN, ULONG, PULONG)` — four arguments
 - `RtlAddFunctionTable` must run **after** the region is `MEM_IMAGE`, never before; it then returns 1 and `RtlLookupFunctionEntry` returns real unwind data
@@ -77,7 +85,15 @@ Working for payloads that follow the rules above. Not done:
 
 - `GetModuleHandle(own name)` works — the stub writes the loader's hash (`h*0x1003f+upper`,
   stored at entry+0x108) and links the entry into `LdrpHashTable` (ntdll+0x1d80e0, 32 buckets);
-  the `DdagNode` state must be >= 7 or the lookup rejects the match
+  the `DdagNode` state must be >= 7 or the lookup rejects the match.  The DdagNode lives in its
+  own buffer (not inside the entry) so its state write cannot clobber the rb-node child pointer
+- `GetProcAddress(own handle, ...)` does NOT work: `LdrFindEntryForAddress` only knows modules
+  from the base-index tree and a spliced module is not in it (`st=c0000135`).
+  Workaround shipped: `pvk_resolve()` in `src/pvk_self.c` walks the export table by hand
+  (name -> ordinal -> address, with the export Base subtraction).  Verified: returns
+  `0x60711400` for `PvkStart` after the header erase
+- `RtlImageDirectoryEntryToData(base, 1, 0, &size)` works after the erase only if the stomped
+  header keeps `MZ` and sets `NumberOfRvaAndSizes = 16`
 - no anti-analysis, no signature work
 - tested only on Windows 11 26300, one machine, no AV present
 
