@@ -654,66 +654,30 @@ static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
 static void logp2(const char *fmt, ...) { char b[400]; va_list a; va_start(a, fmt); int n = wvsprintfA(b, fmt, a); va_end(a); if (n>0){b[n]=13;b[n+1]=10;DWORD w;if(g_f)WriteFile(g_f,b,n+2,&w,0);} }
 static void *find_base_index(void)
 {
-    logmsg("fbi: start");
+    /* LdrpModuleBaseAddressIndex (RTL_RB_TREE) lives in ntdll .mrdata at a fixed
+       RVA for this build; the scan-for-a-plausible-pointer approach picked a
+       neighbouring table that only looked like a tree, which made the base-index
+       insert land in the wrong tree.  Read the real slot and validate it. */
     HMODULE nt = GetModuleHandleA("ntdll.dll");
-    logmsg("fbi: ntdll %p", (void*)nt);
     if (!nt) return 0;
     unsigned char *b = (unsigned char *)nt;
     if (b[0] != 'M' || b[1] != 'Z') return 0;
-    unsigned int pe = *(unsigned int *)(b + 0x3C);
-    unsigned int nsec = *(unsigned short *)(b + pe + 6);
-    unsigned short optsz = *(unsigned short *)(b + pe + 20);
-    unsigned char *sh = b + pe + 24 + optsz;
-    unsigned char *best = 0; unsigned int bestsz = 0;
-    for (unsigned int i = 0; i < nsec; i++) {
-        unsigned char *h = sh + 40*i;
-        unsigned int vs = *(unsigned int *)(h + 8);
-        unsigned int va = *(unsigned int *)(h + 12);
-        unsigned int ch = *(unsigned int *)(h + 36);
-        int wr = (ch & 0x80000000) != 0 && (ch & 0x20000000) == 0;
-        if (wr && vs > bestsz) { best = b + va; bestsz = vs; }
+    void *root = *(void **)(b + 0x1D7480);
+    MEMORY_BASIC_INFORMATION rb;
+    if (!root || ((uintptr_t)root & 7) || !VirtualQuery(root, &rb, sizeof rb) || rb.State != MEM_COMMIT) {
+        logmsg("base index root invalid %p", root);
+        return 0;
     }
-    logmsg("fbi: sect %p size %u", (void*)best, bestsz);
-    if (!best || bestsz < 8) return 0;
-    int hits = 0;
-    for (unsigned int off = 0; off + 24 < bestsz; off += 8) {
-        void *root = *(void **)(best + off);
-        if ((uintptr_t)root < 0x10000 || ((uintptr_t)root & 0xF)) continue;
-        MEMORY_BASIC_INFORMATION rb;
-        if (!VirtualQuery(root, &rb, sizeof rb)) continue;
-        if (rb.State != MEM_COMMIT || rb.RegionSize < 0x30) continue;
-        hits++;
-        void *ent = *(void **)((unsigned char *)root + 0x20);
-        if ((uintptr_t)ent < 0x10000 || ((uintptr_t)ent & 7)) continue;
-        MEMORY_BASIC_INFORMATION eb;
-        if (!VirtualQuery(ent, &eb, sizeof eb) || eb.State != MEM_COMMIT) continue;
-        void *dll = *(void **)((unsigned char *)ent + 0x30);
-        if ((uintptr_t)dll < 0x10000) continue;
-        MEMORY_BASIC_INFORMATION db;
-        if (!VirtualQuery(dll, &db, sizeof db) || db.Type != MEM_IMAGE) continue;
-        {
-            unsigned char *nr = (unsigned char *)root;
-            logmsg("node dump %p:", root);
-            for (int q = 0; q < 0x40; q += 8) {
-                unsigned long long v = *(unsigned long long *)(nr + q);
-                logp2("  +%02x %08x%08x", q, (unsigned)(v>>32), (unsigned)v);
-            }
-            void *k32 = GetModuleHandleA("kernel32.dll");
-            logmsg("kernel32 base %p  entry DllBase %p", k32, dll);
-        }
-        logmsg("base index @+%x root=%p dll=%p", off, root, dll);
-        /* cross-check against the PEB slot the payload reads */
-        {
-            unsigned char *p2; __asm__ volatile("movq %%gs:0x60, %0" : "=r"(p2));
-            unsigned char *l2 = *(unsigned char **)(p2 + 0x18);
-            void *pebroot = *(void **)(l2 + 0x28);
-            logmsg("peb +0x28 = %p", pebroot);
-        }
-        return *(void **)(best + off);
+    void *dll = *(void **)((unsigned char *)root - 0x98);
+    MEMORY_BASIC_INFORMATION db;
+    if (!dll || !VirtualQuery(dll, &db, sizeof db) || db.Type != MEM_IMAGE) {
+        logmsg("base index node not tree-shaped root=%p dll=%p", root, dll);
+        return 0;
     }
-    logmsg("base index not found (%d candidates)", hits);
-    return 0;
+    logmsg("base index root=%p first dll=%p", root, dll);
+    return root;
 }
+
 static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LDR_ENTRY_MIN *out)
 {
     unsigned char *peb;
