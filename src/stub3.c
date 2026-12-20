@@ -1102,6 +1102,63 @@ static long WINAPI shim_ldrfind(void *addr, void **out)
     return (long)0xC0000135;
 }
 
+
+/* ---- kernel32 export hook ------------------------------------------------
+   Patching only the payload's IAT leaves one hole: a payload that fetches
+   GetProcAddress dynamically (from any module) gets the real pointer and
+   bypasses us.  Overwriting kernel32's own EAT slot closes that, because every
+   dynamic lookup lands on the same address.  We save the original first, so
+   the shim can always call through. */
+static void kernel32_eat_hook(void)
+{
+    unsigned char *k = (unsigned char *)GetModuleHandleA("kernel32.dll");
+    if (!k) return;
+    unsigned int lf = *(unsigned int *)(k + 0x3C);
+    unsigned int er = *(unsigned int *)(k + lf + 24 + 112 + 0);
+    if (!er) return;
+    unsigned char *ed = k + er;
+    unsigned int nnam = *(unsigned int *)(ed + 0x18);
+    unsigned int anam = *(unsigned int *)(ed + 0x20);
+    unsigned int afun = *(unsigned int *)(ed + 0x1C);
+    unsigned int aord = *(unsigned int *)(ed + 0x24);
+    for (unsigned int i = 0; i < nnam; i++) {
+        const char *en = (const char *)(k + *(unsigned int *)(k + anam + i * 4));
+        if (lstrcmpiA(en, "GetProcAddress")) continue;
+        unsigned short o = *(unsigned short *)(k + aord + i * 2);
+        unsigned int *slot = (unsigned int *)(k + afun + o * 4);
+        void *addr = k + *slot;
+        /* the EAT holds a 32-bit RVA, and our shim is far outside kernel32's
+           2GB window: plant a trampoline in the tail of .text instead. */
+        unsigned int ns = *(unsigned short *)(k + lf + 6);
+        unsigned int so = *(unsigned short *)(k + lf + 20);
+        unsigned char *sh = k + lf + 24 + so;
+        unsigned int cave = 0;
+        for (unsigned int j = 0; j < ns - 1; j++) {
+            unsigned int va = *(unsigned int *)(sh + 40*j + 12);
+            unsigned int vs = *(unsigned int *)(sh + 40*j + 8);
+            unsigned int nva = *(unsigned int *)(sh + 40*(j+1) + 12);
+            if (!lstrcmpiA((const char *)(sh + 40*j), ".text") && nva - (va + vs) >= 16) {
+                cave = va + vs; break;
+            }
+        }
+        if (!cave) { logmsg("no code cave in kernel32"); return; }
+        unsigned char *tr = k + cave;
+        DWORD old = 0;
+        if (!VirtualProtect(tr, 16, PAGE_EXECUTE_READWRITE, &old)) { logmsg("cave protect failed %lu", GetLastError()); return; }
+        /* jmp qword ptr [rip+0] followed by the absolute destination */
+        tr[0] = 0xFF; tr[1] = 0x25; tr[2] = 0; tr[3] = 0; tr[4] = 0; tr[5] = 0;
+        *(void **)(tr + 6) = (void *)shim_gpa;
+        VirtualProtect(tr, 16, old, &old);
+        if (!g_real_gpa) g_real_gpa = (FARPROC (WINAPI *)(HMODULE, LPCSTR))addr;
+        if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old)) return;
+        *slot = cave;
+        VirtualProtect(slot, 4, old, &old);
+        logmsg("kernel32 GetProcAddress hooked (was %p, trampoline %p)", addr, tr);
+        return;
+    }
+}
+
+static void kernel32_eat_hook(void);
 static void iat_shim(IMPDESC *d0)
 {
     unsigned char *base = (unsigned char *)g_img_base;
@@ -1134,6 +1191,7 @@ static void iat_shim(IMPDESC *d0)
             else if (!lstrcmpiA(fn, "LdrFindEntryForAddress")) *ft = (uint64_t)(uintptr_t)shim_ldrfind;
         }
     }
+    kernel32_eat_hook();
 }
 
 static int fix_imports(unsigned char *base, IMG *img)

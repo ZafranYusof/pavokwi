@@ -600,5 +600,15 @@
    "import statik diperlukan - pointer yang diambil dinamik memang melepasi shim",
    "mingw libntdll.a tidak eksport LdrFindEntryForAddress; import lib kecil dijana dengan dlltool (src/ldrfind.def -> src/libldrfind.a)"
   ]
+ },
+ "fasa_kernel32_eat": {
+  "status": "LULUS",
+  "bukti": [
+   "GetProcAddress yang diambil secara dinamik dari mana-mana modul kini juga masuk ke shim: slot EAT kernel32 ditulis semula",
+   "EAT menyimpan RVA 32-bit, dan shim berada di luar tetingkap 2GB kernel32 - jadi trampoline (jmp qword ptr [rip+0]) ditanam di hujung .text kernel32",
+   "pointer asal disimpan sebelum slot ditukar (kalau tidak shim panggil dirinya sendiri)",
+   "t103: iat dan dyn kedua-duanya resolved dan correct=1; t_diff 26/26; t104 3/3",
+   "selfcheck 40/40 lulus; footprint beacon kekal 0 artifak"
+  ]
  }
 }

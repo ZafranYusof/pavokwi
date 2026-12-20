@@ -27,6 +27,8 @@ __declspec(dllexport) int PvkStart(void *base, void *e)
     }
     lg("z: iat_Second=%p iat_PvkStart=%p iat_k32_CreateFile=%p", (void*)via_iat, (void*)via_iat2, (void*)k32_iat);
     lg("z: iat_gmhe_ok=%d self=%p base=%p", ok, (void*)self_iat, base);
-    lg("z: dyn_gpa_Second=%p (expected NULL - outside the IAT)", (void*)via_dyn);
+    /* after the kernel32 hook this must resolve too, from any module */
+    lg("z: dyn_gpa_Second_resolved=%d", via_dyn != 0);
+    if (via_dyn) lg("z: dyn_gpa_Second_correct=%d", (void*)via_dyn == (void*)via_iat);
     return 1;
 }
