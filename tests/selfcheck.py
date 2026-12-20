@@ -87,15 +87,14 @@ def test_gmh():
     check("gmh: both spellings return the same base", len(m) == 2 and m[0] == m[1] and m[0] != "0000000000000000", str(m))
 
 def test_gpa():
-    # KNOWN LIMIT: GetProcAddress(self, ...) needs an entry in
-    # LdrpModuleBaseAddressIndex, and inserting one corrupts the loader
-    # (LoadLibrary(amsi.dll) crashes).  The supported path is pvk_resolve();
-    # what we assert here is that GetModuleHandle still works and that the
-    # payload survives the failed lookup.
+    # GetProcAddress(self, ...) is answered by the IAT shim: the payload's own
+    # import of GetProcAddress is redirected to a wrapper that resolves against
+    # our export table when the module argument is us.  A dynamically fetched
+    # pointer bypasses it (see tests/diff_loader.py), which is expected.
     exe = exe_for(cc("t64.c", "sc_gpa.dll"), "sc_gpa.exe")
     text, rc, alive = run(exe)
     assert_regex("gpa", text, r"gmh=[0-9A-F]{16}")
-    assert_lines("gpa", text, ["GPA(PvkStart)=0000000000000000"])
+    assert_lines("gpa", text, ["GPA(PvkStart)_inside_image=1"])
     check("gpa: process did not crash", rc == 0, "rc=%s" % rc)
 
 def test_ldrfind():

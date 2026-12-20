@@ -999,12 +999,131 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
 
 typedef struct { uint32_t oft, time, fwd, name, ft; } IMPDESC;
 
+
+
+/* resolve an export of our own image by name, following forwarders */
+static void *pvk_resolve_export(void *base, const char *name)
+{
+    unsigned char *b = (unsigned char *)base;
+    unsigned int lf = *(unsigned int *)(b + 0x3C);
+    unsigned int er = *(unsigned int *)(b + lf + 24 + 112 + 0);
+    unsigned int es = *(unsigned int *)(b + lf + 24 + 112 + 4);
+    if (!er) return 0;
+    unsigned char *ed = b + er;
+    unsigned int nnam = *(unsigned int *)(ed + 0x18);
+    unsigned int anam = *(unsigned int *)(ed + 0x20);
+    unsigned int afun = *(unsigned int *)(ed + 0x1C);
+    unsigned int aord = *(unsigned int *)(ed + 0x24);
+    unsigned int abase = *(unsigned int *)(ed + 0x10);
+    for (unsigned int i = 0; i < nnam; i++) {
+        const char *en = (const char *)(b + *(unsigned int *)(b + anam + i * 4));
+        if (lstrcmpiA(en, name)) continue;
+        unsigned short o = *(unsigned short *)(b + aord + i * 2);
+        unsigned int rva = *(unsigned int *)(b + afun + o * 4);
+        if (!rva) return 0;
+        /* forwarder? the RVA points inside the export directory */
+        if (rva >= er && rva < er + es) {
+            const char *fwd = (const char *)(b + rva);
+            char mod[64]; int k = 0;
+            while (*fwd && *fwd != '.' && k < 63) mod[k++] = *fwd++;
+            mod[k] = 0;
+            if (*fwd == '.') fwd++;
+            lstrcatA(mod, ".dll");
+            HMODULE m = LoadLibraryA(mod);
+            if (!m) return 0;
+            return GetProcAddress(m, fwd);
+        }
+        return b + rva;
+    }
+    (void)abase;
+    return 0;
+}
+
+/* ---- IAT shim ------------------------------------------------------------
+   GetProcAddress(self, "x") normally fails for a reflected image because the
+   loader has no index entry for us.  We already know our own base, so wrap the
+   few entry points a payload is likely to use: if the module argument is us,
+   answer from our own export table; otherwise pass the call through. */
+static IMPDESC *g_imp_first;
+static void *g_self_base;
+static void *g_self_entry;          /* our LDR entry, for name lookups */
+
+static FARPROC (WINAPI *g_real_gpa)(HMODULE, LPCSTR);
+static BOOL (WINAPI *g_real_gmhe_a)(DWORD, LPCSTR, HMODULE *);
+static BOOL (WINAPI *g_real_gmhe_w)(DWORD, LPCWSTR, HMODULE *);
+
+static FARPROC WINAPI shim_gpa(HMODULE mod, LPCSTR name)
+{
+    if ((void *)mod == g_self_base) {
+        void *r = pvk_resolve_export(g_self_base, name);
+        if (r) return (FARPROC)r;
+    }
+    return g_real_gpa(mod, name);
+}
+
+static BOOL WINAPI shim_gmhe_a(DWORD flags, LPCSTR addr, HMODULE *out)
+{
+    if (!g_real_gmhe_a) return FALSE;
+    BOOL ok = g_real_gmhe_a(flags, addr, out);
+    if (!ok && out && (flags & GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS) &&
+        (uintptr_t)addr >= (uintptr_t)g_self_base &&
+        (uintptr_t)addr < (uintptr_t)g_self_base + 0x800000) {
+        *out = (HMODULE)g_self_base; return TRUE;
+    }
+    return ok;
+}
+
+static BOOL WINAPI shim_gmhe_w(DWORD flags, LPCWSTR addr, HMODULE *out)
+{
+    if (!g_real_gmhe_w) return FALSE;
+    BOOL ok = g_real_gmhe_w(flags, addr, out);
+    if (!ok && out && (flags & GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS) &&
+        (uintptr_t)addr >= (uintptr_t)g_self_base &&
+        (uintptr_t)addr < (uintptr_t)g_self_base + 0x800000) {
+        *out = (HMODULE)g_self_base; return TRUE;
+    }
+    return ok;
+}
+
+static void iat_shim(IMPDESC *d0)
+{
+    unsigned char *base = (unsigned char *)g_img_base;
+    g_self_base = base;
+    IMPDESC *d = d0;
+    /* grab the real entry points first: after the patch these slots are ours */
+    HMODULE k32 = GetModuleHandleA("kernel32.dll");
+    if (!g_real_gpa) g_real_gpa = (FARPROC (WINAPI *)(HMODULE, LPCSTR))GetProcAddress(k32, "GetProcAddress");
+    if (!g_real_gmhe_a) g_real_gmhe_a = (BOOL (WINAPI *)(DWORD, LPCSTR, HMODULE *))GetProcAddress(k32, "GetModuleHandleExA");
+    if (!g_real_gmhe_w) g_real_gmhe_w = (BOOL (WINAPI *)(DWORD, LPCWSTR, HMODULE *))GetProcAddress(k32, "GetModuleHandleExW");
+    /* the IAT is read-only by now: make every import page writable first */
+    for (IMPDESC *p = d; p->name; p++) {
+        uint64_t *t = (uint64_t *)(base + p->ft);
+        unsigned int n = 0;
+        while (t[n]) n++;
+        DWORD old = 0;
+            VirtualProtect(t, (n + 1) * sizeof(uint64_t), PAGE_READWRITE, &old);
+    }
+    for (; d->name; d++) {
+        uint64_t *ft = (uint64_t *)(base + d->ft);
+        /* the name table survives binding; the OFT is not always present */
+        uint64_t *nt = d->oft ? (uint64_t *)(base + d->oft) : ft;
+        for (; *nt; nt++, ft++) {
+            if (*nt & 0x8000000000000000ULL) continue;
+            const char *fn = (const char *)(base + *nt + 2);
+            if (!lstrcmpiA(fn, "GetProcAddress")) *ft = (uint64_t)(uintptr_t)shim_gpa;
+            else if (!lstrcmpiA(fn, "GetModuleHandleExA")) *ft = (uint64_t)(uintptr_t)shim_gmhe_a;
+            else if (!lstrcmpiA(fn, "GetModuleHandleExW")) *ft = (uint64_t)(uintptr_t)shim_gmhe_w;
+        }
+    }
+}
+
 static int fix_imports(unsigned char *base, IMG *img)
 {
     uint32_t irva = img->irva;
     if (!irva) { logmsg("no imports"); return 1; }
 
     IMPDESC *d = (IMPDESC *)(base + irva);
+    IMPDESC *d_first = d;
     for (; d->name; d++) {
         const char *dll = (const char *)(base + d->name);
         HMODULE mod = LoadLibraryA(dll);
@@ -1024,6 +1143,13 @@ static int fix_imports(unsigned char *base, IMG *img)
         }
         logmsg("resolved %s", dll);
     }
+    /*
+     * IAT shim: the payload can only see APIs through its own import table, so
+     * point the handful of loader lookups it might use at wrappers that know
+     * about us.  This never touches loader structures, so it cannot break a
+     * later LoadLibrary the way the index insert does.
+     */
+    g_imp_first = d_first;   /* the shim runs later, after the TLS callbacks */
     return 1;
 }
 
@@ -1338,6 +1464,7 @@ int main(void)
     }
     logmsg("precheck GMH=%p GPA=%p", (void*)GetModuleHandleA("peb95.dll"), (void*)GetProcAddress((HMODULE)img, "PvkStart"));
     if (0) logmsg("calling PvkStart %p", dm);
+    if (g_imp_first) iat_shim(g_imp_first);
     logmsg("calling PvkStart %p", dm);
     BOOL ok = ((PFN)dm)((void *)img, (void *)(uintptr_t)g_export_rva);
     logmsg("PvkStart returned %d", ok);

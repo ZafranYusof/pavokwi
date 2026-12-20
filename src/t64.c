@@ -14,7 +14,10 @@ __declspec(dllexport) BOOL WINAPI PvkStart(void *base, void *er)
     wsprintfA(q, "h: gmh=%p\r\n", (void*)gm); lg(q);
     void *p1 = GetProcAddress(gm, "PvkStart");
     wsprintfA(q, "h: GPA(PvkStart)=%p\r\n", p1); lg(q);
-    void *p2 = GetProcAddress(gm, (LPCSTR)1);
-    wsprintfA(q, "h: GPA(ord1)=%p\r\n", p2); lg(q);
+    /* the shim answers for our own module: the address must be inside our image */
+    int inside = p1 && (uintptr_t)p1 >= (uintptr_t)base && (uintptr_t)p1 < (uintptr_t)base + 0x800000;
+    wsprintfA(q, "h: GPA(PvkStart)_inside_image=%d\r\n", inside); lg(q);
+    void *p2 = GetProcAddress(gm, "TiadaExportNi");
+    wsprintfA(q, "h: GPA(missing)=%p (should be 0)\r\n", p2); lg(q);
     return TRUE;
 }

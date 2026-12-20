@@ -578,5 +578,16 @@
    "pembaikan: FILE_FLAG_DELETE_ON_CLOSE + tutup section selepas payload kembali",
    "hasil akhir: files=0 registry=0 processes=0 connections=0"
   ]
+ },
+ "fasa_iat_shim": {
+  "status": "LULUS",
+  "bukti": [
+   "slot IAT GetProcAddress / GetModuleHandleExA / GetModuleHandleExW dalam payload dipeta semula ke wrapper yang kenal modul sendiri",
+   "GetProcAddress(self, \"Second\") dan GetProcAddress(self, \"PvkStart\") kini memulangkan alamat sebenar dalam imej",
+   "GetModuleHandleExA(FROM_ADDRESS) kini berjaya dari payload",
+   "panggilan dinamik melalui pointer yang diambil sendiri masih melepasi shim - dijangka, bukan bug",
+   "shim dipasang selepas TLS callback (pseudo-reloc mingw guna IAT sebagai sumber simbol, jadi ia tak boleh ditampal terlalu awal)",
+   "selfcheck 40/40 lulus dengan stub227"
+  ]
  }
 }

@@ -73,11 +73,16 @@ def main():
     # lines starting with "known." record documented limits: the stub reports 1
     # where Windows reports 0, and that is expected - not a regression.
     known = [l for l in stub if l.startswith("known.")]
-    real_cmp = [l for l in real if not l.startswith(("known.", "info."))]
-    stub_cmp = [l for l in stub if not l.startswith(("known.", "info."))]
+    # "expected" lines are documented behaviour of the shim, not divergence:
+    # a dynamically fetched GetProcAddress pointer bypasses the IAT on purpose.
+    expected = [l for l in real + stub if "expected" in l]
+    real_cmp = [l for l in real if not l.startswith(("known.", "info.")) and "expected" not in l]
+    stub_cmp = [l for l in stub if not l.startswith(("known.", "info.")) and "expected" not in l]
     print()
     for l in known:
         print("known limit : %s" % l)
+    for l in expected:
+        print("expected    : %s" % l)
     diff = [l for l in difflib.unified_diff(real_cmp, stub_cmp, "real", "stub", lineterm="", n=0)
             if l[:1] in "+-" and not l.startswith(("+++", "---"))]
     if not diff:
