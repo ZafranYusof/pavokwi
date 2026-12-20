@@ -18,6 +18,7 @@ static HANDLE g_ef;
 static volatile int g_erase_left = 0;
 static uint32_t g_map_size;
 static int g_used_image;
+static void *g_img_base;   /* the mapped payload view, needed to unmap it */
 static void *g_hold;
 static void *g_baseidx;
 static unsigned char *g_baseidx_hdr;
@@ -115,6 +116,9 @@ static pNtMapViewOfSection g_ntMap;
 static pNtMapViewOfSection g_ntUnmap;
 typedef long (__stdcall *pNtUnmapViewOfSection)(void *, void *);
 static pNtUnmapViewOfSection g_ntUnmapV;
+static char g_temp_file[MAX_PATH];   /* deleted again after unmap: the section holds it open */
+static char g_temp_dir[MAX_PATH];
+void pvk_temp_cleanup(void);
 
 static int nt_ready(void)
 {
@@ -126,6 +130,38 @@ static int nt_ready(void)
     return g_ntCreate && g_ntMap && g_ntUnmapV;
 }
 
+/* the temp file cannot go while the SECTION is alive - the view was only one
+   user.  The section handle is kept for exactly this: close it, then delete. */
+static void *g_section;
+void pvk_temp_cleanup(void);
+void pvk_temp_cleanup(void)
+{
+    if (!g_temp_file[0]) return;
+    /* the view keeps the file open: unmap it first (the payload has returned) */
+    if (g_used_image && g_img_base) {
+        HMODULE ntc = GetModuleHandleA("ntdll.dll");
+        if (!g_ntUnmapV && ntc) g_ntUnmapV = (pNtUnmapViewOfSection)GetProcAddress(ntc, "NtUnmapViewOfSection");
+    }
+    if (g_used_image && g_img_base && g_ntUnmapV) {
+        /* NtUnmapViewOfSection(ProcessHandle, BaseAddress); -1 = current process */
+        long nt = g_ntUnmapV((void *)(intptr_t)-1, g_img_base);
+        logmsg("temp cleanup unmap %ld", nt);
+        if (!nt) g_used_image = 0;
+    }
+    if (g_section) {
+        typedef BOOL (__stdcall *pClose)(HANDLE);
+        pClose cl = (pClose)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CloseHandle");
+        if (cl) cl(g_section);
+        g_section = 0;
+    }
+    for (int i = 0; i < 5; i++) {
+        SetFileAttributesA(g_temp_file, FILE_ATTRIBUTE_NORMAL);
+        if (DeleteFileA(g_temp_file)) { g_temp_file[0] = 0; return; }
+        Sleep(20);
+    }
+    logmsg("temp cleanup failed %lu", GetLastError());
+}
+
 /* SEC_IMAGE needs a file handle, so drop the payload to %TEMP% first, map it,
    then delete the file. Falls back to SEC_COMMIT+VirtualAlloc when the temp
    path is unavailable. */
@@ -135,6 +171,8 @@ static void *map_image(uint32_t size, uint64_t want, unsigned char *blob, int *e
     DWORD n = GetTempPathA(MAX_PATH, tmp);
     if (!n) { logmsg("temp path unavailable"); return 0; }
     GetTempFileNameA(tmp, "pvk", 0, tmpf);
+    lstrcpynA(g_temp_file, tmpf, MAX_PATH);
+    lstrcpynA(g_temp_dir, tmp, MAX_PATH);
 
     HANDLE f = CreateFileA(tmpf, GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, 0, CREATE_ALWAYS, 0, 0);
     if (f == INVALID_HANDLE_VALUE) { logmsg("temp create %lu", GetLastError()); return 0; }
@@ -143,7 +181,9 @@ static void *map_image(uint32_t size, uint64_t want, unsigned char *blob, int *e
     CloseHandle(f);
     if (w != size) { logmsg("temp short write %lu/%u", w, size); DeleteFileA(tmpf); return 0; }
 
-    HANDLE h = CreateFileA(tmpf, GENERIC_READ|GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, 0, OPEN_EXISTING, 0, 0);
+    /* DELETE_ON_CLOSE: the kernel removes it when the section handle goes, so no
+       stale temp files are left even if the payload never returns cleanly */
+    HANDLE h = CreateFileA(tmpf, GENERIC_READ|GENERIC_WRITE|DELETE, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, 0, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, 0);
     if (h == INVALID_HANDLE_VALUE) { logmsg("temp reopen %lu", GetLastError()); DeleteFileA(tmpf); return 0; }
 
     /* free the reservation right before mapping: SEC_IMAGE needs the address
@@ -156,6 +196,7 @@ static void *map_image(uint32_t size, uint64_t want, unsigned char *blob, int *e
     void *sect = 0;
     long long maxsz = 0;
     long nt = g_ntCreate(&sect, 0x10000000u, 0, &maxsz, 4, 0x1000000 /*SEC_IMAGE*/, h);
+    g_section = sect;
     CloseHandle(h);
     DeleteFileA(tmpf);
     if (nt) { logmsg("NtCreateSection(SEC_IMAGE) %ld", nt); return 0; }
@@ -173,6 +214,7 @@ static void *map_image(uint32_t size, uint64_t want, unsigned char *blob, int *e
     }
     *exact = ((uintptr_t)view == want);
     g_used_image = 1;
+    g_img_base = view;
     logmsg("image mapped at %p exact=%d", view, *exact);
     return view;
 }
@@ -1301,6 +1343,10 @@ int main(void)
     logmsg("PvkStart returned %d", ok);
 
     logmsg("payload returned");
+    /* the payload has returned, but its threads may not have: wait a moment, then
+       close the section so DELETE_ON_CLOSE can remove the temp file */
+    Sleep(500);
+    pvk_temp_cleanup();
     Sleep(2000);
     return 0;
 }

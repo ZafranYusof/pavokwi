@@ -561,5 +561,22 @@
    "satu payload gabungan (t87) masih crash selepas mscoree dimuat; bahagian-bahagiannya lulus berasingan - disyaki interaksi optimizer/stack dalam payload itu, bukan stager",
    "stash lebih besar bermakna stub lebih besar pada cakera"
   ]
+ },
+ "fasa_diff_harness": {
+  "status": "LULUS",
+  "bukti": [
+   "tests/diff_loader.py: payload sama dijalankan melalui loader Windows sebenar dan melalui stub, log dinormalkan kemudian di-diff",
+   "25 fakta setiap sisi: 23 sepadan (identity, 6 import IAT vs GetProcAddress, TLS alloc/roundtrip/static/thread copy, section MEM_IMAGE, heap, SEH, module count, file IO)",
+   "2 had didokumen kekal: LdrFindEntryForAddress dan GetProcAddress(self)"
+  ]
+ },
+ "fasa_footprint": {
+  "status": "LULUS (selepas pembaikan)",
+  "bukti": [
+   "tests/footprint.py menangkap fail/registry/proses/sambungan yang muncul semasa payload berjalan",
+   "artifak ditemui: fail sementara payload ditinggal di %TEMP% (SEC_IMAGE perlu fail)",
+   "pembaikan: FILE_FLAG_DELETE_ON_CLOSE + tutup section selepas payload kembali",
+   "hasil akhir: files=0 registry=0 processes=0 connections=0"
+  ]
  }
 }
