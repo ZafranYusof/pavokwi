@@ -327,7 +327,7 @@ typedef struct {
 /* insert an entry into LdrpModuleBaseAddressIndex, keyed on DllBase */
 /* The module index is a single XOR-encoded root pointer inside .mrdata, and the
    node itself lives in the entry at +0xC8. Decode/encode must mirror ntdll. */
-typedef struct { void *P, *L, *R; unsigned char bal[8]; void *DllBase; uintptr_t Hash; } IDXNODE;
+typedef struct { void *L, *R; unsigned char pad[16]; void *DllBase; uintptr_t Hash; } IDXNODE;
 
 
 
@@ -604,41 +604,53 @@ static int hash_insert(LDR_ENTRY_MIN *e)
    The node lives inside the entry at +0xC8; the tree only needs Left/Right. */
 static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
 {
-    unsigned char *peb;
-    __asm__ volatile("movq %%gs:0x60, %0" : "=r"(peb));
-    unsigned char *ldr = *(unsigned char **)(peb + 0x18);
-    void **anchor = (void **)(ldr + 0x28);
-    void *root = *anchor;
-    MEMORY_BASIC_INFORMATION rb;
-    if (!root || !VirtualQuery(root, &rb, sizeof rb) || rb.State != MEM_COMMIT) {
-        logmsg("no usable root %p", root); return 0;
-    }
-    logmsg("root %p type %lx prot %lx modbase %p", root, rb.Type, rb.Protect, *(void **)((unsigned char *)root + 0x20));
+    /* LdrpModuleBaseAddressIndex is an RTL_RB_TREE in ntdll .mrdata.  Its child
+       pointers are XOR-encoded with the node's own address (the low bit of the
+       tree flag word at nt!LdrpDataTableLock-ish +0x1d7488 says whether XOR is
+       on).  Writing raw pointers corrupts the tree, so decode on read and
+       encode on write. */
+    void *root = g_baseidx;
+    if (!root) { logmsg("no base index root"); return 0; }
+    unsigned char *nt = (unsigned char *)GetModuleHandleA("ntdll.dll");
+    unsigned int xorflag = nt ? *(unsigned int *)(nt + 0x1D7488) : 0;
+    int enc = (xorflag & 1) ? 1 : 0;
+    logmsg("idx xorflag=%x enc=%d root=%p", xorflag, enc, root);
 
     IDXNODE *node = (IDXNODE *)((unsigned char *)e + 0xC8);
-    node->P = 0; node->L = 0; node->R = 0;
-    for (int q = 0; q < 8; q++) node->bal[q] = 0;
+    node->L = 0; node->R = 0;
+    for (int q = 0; q < 16; q++) node->pad[q] = 0;
     node->DllBase = base;
 
-    DWORD op = 0;
-    VirtualProtect(root, 0x30, PAGE_READWRITE, &op);
     void *cur = root; int lvl = 0;
-    while (cur && lvl++ < 40) {
+    while (cur && lvl++ < 60) {
+        DWORD op = 0;
+        VirtualProtect(cur, 0x40, PAGE_READWRITE, &op);
         IDXNODE *n = (IDXNODE *)cur;
-        node->P = n;
-        if ((uintptr_t)base < (uintptr_t)n->DllBase) {
-            if (!n->L) { n->L = node; break; }
-            cur = n->L;
-        } else if ((uintptr_t)base > (uintptr_t)n->DllBase) {
-            if (!n->R) { n->R = node; break; }
-            cur = n->R;
-        } else { break; }
+        uintptr_t nself = (uintptr_t)n;
+        uintptr_t lraw = (uintptr_t)n->L, rraw = (uintptr_t)n->R;
+        uintptr_t L = enc ? (lraw ^ nself) : lraw;
+        uintptr_t R = enc ? (rraw ^ nself) : rraw;
+        if (L >> 42) L = 0;
+        if (R >> 42) R = 0;
+        uintptr_t nbase = (uintptr_t)*(void **)((unsigned char *)n - 0xC8 + 0x30);
+        if ((uintptr_t)base < nbase) {
+            if (!L) {
+                n->L = (void *)(enc ? ((uintptr_t)node ^ nself) : (uintptr_t)node);
+                logmsg("idx L link at lvl %d node=%p", lvl, n); break;
+            }
+            cur = (void *)L;
+        } else if ((uintptr_t)base > nbase) {
+            if (!R) {
+                n->R = (void *)(enc ? ((uintptr_t)node ^ nself) : (uintptr_t)node);
+                logmsg("idx R link at lvl %d node=%p", lvl, n); break;
+            }
+            cur = (void *)R;
+        } else { logmsg("idx same key at %p", n); break; }
     }
-    DWORD old2 = 0;
-    VirtualProtect(root, 0x30, op, &old2);
-    logmsg("attached at lvl %d", lvl);
+    logmsg("index inserted lvl=%d", lvl);
     return 1;
 }
+
 static void logp2(const char *fmt, ...) { char b[400]; va_list a; va_start(a, fmt); int n = wvsprintfA(b, fmt, a); va_end(a); if (n>0){b[n]=13;b[n+1]=10;DWORD w;if(g_f)WriteFile(g_f,b,n+2,&w,0);} }
 static void *find_base_index(void)
 {
@@ -759,17 +771,24 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
         last->Flink = mine[i];
         h[i]->Blink = mine[i];
     }
-    /* ntdll's own entry has a self-linked LIST_ENTRY at +0x98 and 0xFFFFFFFF at +0xB0 */
+    /* DdagNode must live OUT of the entry: +0x38 of a self-pointer lands on
+       entry+0xD0 which is the rb-node's Right child used by
+       LdrpModuleBaseAddressIndex, so state=9 would read as a bogus pointer. */
     {
-        unsigned char *nd = (unsigned char *)e + 0x98;
+        static unsigned char ddag[0x80];
+        for (int q = 0; q < 0x80; q++) ddag[q] = 0;
+        unsigned char *nd = ddag;
         *(unsigned char **)(nd + 0x00) = nd;   /* Flink = self */
         *(unsigned char **)(nd + 0x08) = nd;   /* Blink = self */
         *(unsigned int  *)(nd + 0x18) = 0xFFFFFFFF;
+        *(unsigned int  *)(nd + 0x38) = 9;
+        *(unsigned char **)((unsigned char *)e + 0x98) = nd;
+        *(unsigned char **)((unsigned char *)e + 0xA0) = nd;
     }
     *(void **)((unsigned char *)e + 0xF8) = base;   /* nt: own base here */
     logmsg("gb=%p", g_baseidx);
-    index_insert_by_base(base, e);
     ift_insert(base, size);
+    index_insert_by_base(base, e);   /* needs DdagNode alive, tree unlocked */
     hash_insert(e);
     {
         typedef unsigned char (__stdcall *pAFT)(void *, unsigned long, unsigned long long);
