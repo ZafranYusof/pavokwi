@@ -652,30 +652,97 @@ static int index_insert_by_base(void *base, LDR_ENTRY_MIN *e)
 }
 
 static void logp2(const char *fmt, ...) { char b[400]; va_list a; va_start(a, fmt); int n = wvsprintfA(b, fmt, a); va_end(a); if (n>0){b[n]=13;b[n+1]=10;DWORD w;if(g_f)WriteFile(g_f,b,n+2,&w,0);} }
+static int safe_rd(void *addr, void *out, unsigned len)
+{
+    MEMORY_BASIC_INFORMATION mb;
+    if (!addr || !VirtualQuery(addr, &mb, sizeof mb)) return 0;
+    if (mb.State != MEM_COMMIT) return 0;
+    if (mb.Protect & 0x100) return 0;
+    if (mb.Protect == PAGE_NOACCESS || mb.Protect == PAGE_GUARD) return 0;
+    unsigned char *a = (unsigned char *)addr;
+    unsigned char *lim = (unsigned char *)mb.BaseAddress + mb.RegionSize;
+    if (a + len > lim) return 0;
+    for (unsigned k = 0; k < len; k++) ((unsigned char *)out)[k] = a[k];
+    return 1;
+}
+
+static int in_tree_of(void *root, void *want, int maxnodes)
+{
+    void *stk[192]; int sp = 0, seen = 0;
+    stk[sp++] = root;
+    while (sp > 0 && seen < maxnodes) {
+        unsigned char *n = (unsigned char *)stk[--sp];
+        void *kids[2]; void *dll = 0;
+        if (!n || ((uintptr_t)n & 7)) continue;
+        if (!safe_rd(n, kids, sizeof kids)) continue;
+        if (!safe_rd(n - 0x98, &dll, sizeof dll)) continue;
+        seen++;
+        if (dll == want) return 1;
+        if (kids[0] && sp < 190) stk[sp++] = kids[0];
+        if (kids[1] && sp < 190) stk[sp++] = kids[1];
+    }
+    return 0;
+}
+
+static void *scan_index_range(unsigned char *lo, unsigned char *hi)
+{
+    HMODULE nt = GetModuleHandleA("ntdll.dll");
+    HMODULE k32 = GetModuleHandleA("kernel32.dll");
+    if (!nt || !k32) return 0;
+    unsigned char *p;
+    for (p = lo; p + 8 <= hi; p += 8) {
+        void *cand = *(void **)p;
+        if (!cand || ((uintptr_t)cand & 7)) continue;
+        MEMORY_BASIC_INFORMATION mb;
+        if (!VirtualQuery(cand, &mb, sizeof mb) || mb.State != MEM_COMMIT) continue;
+        if (mb.Protect & 0x100) continue;                /* guard page */
+        void *dll = 0;
+        if (!safe_rd((unsigned char *)cand - 0x98, &dll, sizeof dll) || !dll) continue;
+        MEMORY_BASIC_INFORMATION db;
+        if (!VirtualQuery(dll, &db, sizeof db) || db.Type != MEM_IMAGE) continue;
+        if (!in_tree_of(cand, (void *)nt, 160)) continue;
+        if (!in_tree_of(cand, (void *)k32, 160)) continue;
+        return cand;
+    }
+    return 0;
+}
+
 static void *find_base_index(void)
 {
-    /* LdrpModuleBaseAddressIndex (RTL_RB_TREE) lives in ntdll .mrdata at a fixed
-       RVA for this build; the scan-for-a-plausible-pointer approach picked a
-       neighbouring table that only looked like a tree, which made the base-index
-       insert land in the wrong tree.  Read the real slot and validate it. */
+    /* LdrpModuleBaseAddressIndex lives in ntdll's writable data at a build-specific
+       RVA (0x1d7480 on 26300), so never hardcode it.  Walk ntdll's memory regions
+       and look for a pointer into a tree that contains BOTH ntdll and kernel32 -
+       a look-alike table cannot satisfy that.  Reads stay inside regions that
+       VirtualQuery reported as committed. */
     HMODULE nt = GetModuleHandleA("ntdll.dll");
     if (!nt) return 0;
     unsigned char *b = (unsigned char *)nt;
     if (b[0] != 'M' || b[1] != 'Z') return 0;
-    void *root = *(void **)(b + 0x1D7480);
-    MEMORY_BASIC_INFORMATION rb;
-    if (!root || ((uintptr_t)root & 7) || !VirtualQuery(root, &rb, sizeof rb) || rb.State != MEM_COMMIT) {
-        logmsg("base index root invalid %p", root);
-        return 0;
+    unsigned int lf = *(unsigned int *)(b + 0x3C);
+    unsigned int imgsz = *(unsigned int *)(b + lf + 0x50);
+    unsigned char *p = b;
+    unsigned char *end = b + imgsz;
+    int regions = 0;
+    while (p < end) {
+        MEMORY_BASIC_INFORMATION mb;
+        if (!VirtualQuery(p, &mb, sizeof mb)) break;
+        unsigned char *rlo = (unsigned char *)mb.BaseAddress;
+        unsigned char *rhi = rlo + mb.RegionSize;
+        if (rhi > end) rhi = end;
+        if (mb.State == MEM_COMMIT && !(mb.Protect & 0x100) &&
+            (mb.Protect == PAGE_READWRITE || mb.Protect == PAGE_WRITECOPY ||
+             mb.Protect == PAGE_EXECUTE_READWRITE || mb.Protect == PAGE_EXECUTE_WRITECOPY)) {
+            regions++;
+            void *hit = scan_index_range(rlo, rhi);
+            if (hit) {
+                logmsg("base index found in region %p+%lx root=%p", rlo, (unsigned long)(rhi - rlo), hit);
+                return hit;
+            }
+        }
+        p = rhi;
     }
-    void *dll = *(void **)((unsigned char *)root - 0x98);
-    MEMORY_BASIC_INFORMATION db;
-    if (!dll || !VirtualQuery(dll, &db, sizeof db) || db.Type != MEM_IMAGE) {
-        logmsg("base index node not tree-shaped root=%p dll=%p", root, dll);
-        return 0;
-    }
-    logmsg("base index root=%p first dll=%p", root, dll);
-    return root;
+    logmsg("base index NOT found (%d writable regions)", regions);
+    return 0;
 }
 
 static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LDR_ENTRY_MIN *out)

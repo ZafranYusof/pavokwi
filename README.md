@@ -93,9 +93,11 @@ Working for payloads that follow the rules above. Not done:
   `RTL_RB_TREE` at `ntdll+0x1d7480` (node at `entry+0xC8`, key = `DllBase`).
   Verified after the header erase: `GetProcAddress(gmh, "PvkStart") = 0x60711400` and
   `LdrFindEntryForAddress(base) = STATUS_SUCCESS`
-- `find_base_index()` must read that exact slot. Scanning `.mrdata` for "a pointer to a
-  tree-shaped node" finds ~200 look-alikes and the wrong one corrupts unrelated loader state
-  (symptom: `GetModuleHandle` stops resolving again)
+- `find_base_index()` does NOT hardcode the slot: it walks ntdll's committed, writable
+  memory regions looking for a pointer to a tree containing BOTH ntdll and kernel32
+  (a look-alike table cannot satisfy that).  Every read is bounds-checked with
+  `VirtualQuery` (`safe_rd`) - a bad deref here is an access violation inside the stub
+  (exit 0xC0000005) with no log line
 - `RtlImageDirectoryEntryToData(base, 1, 0, &size)` works after the erase only if the stomped
   header keeps `MZ` and sets `NumberOfRvaAndSizes = 16`
 - no anti-analysis, no signature work
