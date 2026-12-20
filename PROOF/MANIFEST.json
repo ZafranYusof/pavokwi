@@ -589,5 +589,16 @@
    "shim dipasang selepas TLS callback (pseudo-reloc mingw guna IAT sebagai sumber simbol, jadi ia tak boleh ditampal terlalu awal)",
    "selfcheck 40/40 lulus dengan stub227"
   ]
+ },
+ "fasa_ldrfind": {
+  "status": "LULUS",
+  "bukti": [
+   "LdrFindEntryForAddress di-shim melalui IAT sama seperti GetProcAddress",
+   "shim jawab dari senarai InMemoryOrder (entry yang loader sendiri akan pulangkan) untuk alamat dalam imej sendiri, selain itu teruskan ke ntdll",
+   "t104: status=0 dan DllBase dalam entry == base kita, untuk base dan untuk alamat kod; k32 juga sepadan",
+   "t_diff: 26/26 fakta sepadan antara loader sebenar dan stub",
+   "import statik diperlukan - pointer yang diambil dinamik memang melepasi shim",
+   "mingw libntdll.a tidak eksport LdrFindEntryForAddress; import lib kecil dijana dengan dlltool (src/ldrfind.def -> src/libldrfind.a)"
+  ]
  }
 }

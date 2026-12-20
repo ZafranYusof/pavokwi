@@ -1049,6 +1049,8 @@ static void *g_self_base;
 static void *g_self_entry;          /* our LDR entry, for name lookups */
 
 static FARPROC (WINAPI *g_real_gpa)(HMODULE, LPCSTR);
+static long (WINAPI *g_real_ldrfind)(void *, void **);
+static unsigned char *find_ldr_entry(void *dllbase);
 static BOOL (WINAPI *g_real_gmhe_a)(DWORD, LPCSTR, HMODULE *);
 static BOOL (WINAPI *g_real_gmhe_w)(DWORD, LPCWSTR, HMODULE *);
 
@@ -1085,6 +1087,21 @@ static BOOL WINAPI shim_gmhe_w(DWORD flags, LPCWSTR addr, HMODULE *out)
     return ok;
 }
 
+/* LdrFindEntryForAddress walks the address index, which we are not in.  Answer
+   from the InMemoryOrder list instead - the same entry the loader would return. */
+static long WINAPI shim_ldrfind(void *addr, void **out)
+{
+    if ((uintptr_t)addr >= (uintptr_t)g_self_base &&
+        (uintptr_t)addr < (uintptr_t)g_self_base + 0x800000) {
+        unsigned char *e = find_ldr_entry(g_self_base);
+        if (!e) return (long)0xC0000135;
+        if (out) *out = e;
+        return 0;
+    }
+    if (g_real_ldrfind) return g_real_ldrfind(addr, out);
+    return (long)0xC0000135;
+}
+
 static void iat_shim(IMPDESC *d0)
 {
     unsigned char *base = (unsigned char *)g_img_base;
@@ -1095,6 +1112,7 @@ static void iat_shim(IMPDESC *d0)
     if (!g_real_gpa) g_real_gpa = (FARPROC (WINAPI *)(HMODULE, LPCSTR))GetProcAddress(k32, "GetProcAddress");
     if (!g_real_gmhe_a) g_real_gmhe_a = (BOOL (WINAPI *)(DWORD, LPCSTR, HMODULE *))GetProcAddress(k32, "GetModuleHandleExA");
     if (!g_real_gmhe_w) g_real_gmhe_w = (BOOL (WINAPI *)(DWORD, LPCWSTR, HMODULE *))GetProcAddress(k32, "GetModuleHandleExW");
+    if (!g_real_ldrfind) g_real_ldrfind = (long (WINAPI *)(void *, void **))GetProcAddress(GetModuleHandleA("ntdll.dll"), "LdrFindEntryForAddress");
     /* the IAT is read-only by now: make every import page writable first */
     for (IMPDESC *p = d; p->name; p++) {
         uint64_t *t = (uint64_t *)(base + p->ft);
@@ -1113,6 +1131,7 @@ static void iat_shim(IMPDESC *d0)
             if (!lstrcmpiA(fn, "GetProcAddress")) *ft = (uint64_t)(uintptr_t)shim_gpa;
             else if (!lstrcmpiA(fn, "GetModuleHandleExA")) *ft = (uint64_t)(uintptr_t)shim_gmhe_a;
             else if (!lstrcmpiA(fn, "GetModuleHandleExW")) *ft = (uint64_t)(uintptr_t)shim_gmhe_w;
+            else if (!lstrcmpiA(fn, "LdrFindEntryForAddress")) *ft = (uint64_t)(uintptr_t)shim_ldrfind;
         }
     }
 }

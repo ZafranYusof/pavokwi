@@ -5,6 +5,7 @@
    Windows.  Values are normalised (booleans, counts, relative sizes) so the
    comparison does not depend on addresses that legitimately differ. */
 #include <windows.h>
+__declspec(dllimport) long NTAPI LdrFindEntryForAddress(void *addr, void **entry);
 #include <tlhelp32.h>
 
 static void lg(const char *fmt, ...)
@@ -68,16 +69,13 @@ __declspec(dllexport) int PvkStart(void *base, void *e)
     lg("info.gmh_by_pvk_name=%d", by_name != 0);
     lg("id.self_base_nonzero=%d", base != 0);
 
-    /* loader visibility */
-    /* KNOWN LIMIT: LdrFindEntryForAddress and GetProcAddress(self) need
-       LdrpModuleBaseAddressIndex, which the stub cannot safely insert into
-       (PVK_LINK is opt-in and corrupts a later LoadLibrary).  Recorded, known. */
+    /* loader visibility: static import so the stub's IAT shim can see the call.
+       A dynamically fetched pointer would bypass it - see src/t103.c. */
     void *entry = 0;
-    typedef NTSTATUS (WINAPI *pLF)(void *, void **);
-    pLF lf = (pLF)GetProcAddress(GetModuleHandleA("ntdll.dll"), "LdrFindEntryForAddress");
-    NTSTATUS st = lf ? lf(base, &entry) : -1;
-    lg("known.ldrfind_unsupported=%d", st != 0);
-    lg("known.gpa_self_unsupported=%d", GetProcAddress((HMODULE)base, "PvkStart") == 0);
+    NTSTATUS st = LdrFindEntryForAddress(base, &entry);
+    lg("ldrfind: status=%lx", (unsigned long)st);
+    lg("ldrfind: entry_valid=%d", st == 0 && entry != 0);
+    lg("gpa_self: resolved=%d", GetProcAddress((HMODULE)base, "PvkStart") != 0);
 
     /* imports: each IAT slot must point at the same code the loader would give */
     struct { const char *mod; const char *fn; void *got; } imps[] = {

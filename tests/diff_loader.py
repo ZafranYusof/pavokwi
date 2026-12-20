@@ -23,9 +23,13 @@ def _env():
     return e
 
 def build(cfile, dll):
+    extra = []
+    lib = os.path.join(SRC, "libldrfind.a")
+    if os.path.exists(lib):
+        extra = [lib]          # ntdll imports mingw's own import lib does not expose
     cmd = [GCC, "-shared", "-O2", "-Wl,--image-base,0x10000000",
            "-Wl,--no-insert-timestamp", "-o", os.path.join(OUT, dll),
-           os.path.join(SRC, cfile), "-lkernel32"]
+           os.path.join(SRC, cfile)] + extra + ["-lkernel32"]
     r = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True, env=_env())
     if r.returncode:
         raise SystemExit(r.stderr[-800:])
