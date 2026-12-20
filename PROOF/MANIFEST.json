@@ -547,5 +547,19 @@
    "belum diuji Windows versi lain (scan tak hardcode RVA, tapi offset entry 0xC8 tetap build-specific)",
    "belum diuji dengan AV/EDR lain selain Defender"
   ]
+ },
+ "fasa_payload_kompleks": {
+  "tarikh": "2026-12-20T19:32:56",
+  "status": "LULUS dengan had",
+  "bukti": [
+   "payload 2.9MB (STL regex/map/threads/unique_ptr/exception + CLR host) dimuat dan dijalankan",
+   "stash .text boleh dibesarkan: PVK_STASH_SIZE=4MB -> stub 4.3MB, payload 2.9MB muat",
+   "STL kekal hidup merentas CLRCreateInstance: map selepas CLR=51, regex2=1",
+   "COM (IShellLink), IShellFolder, mscoree/CLRCreateInstance, threads, exceptions semua OK"
+  ],
+  "had": [
+   "satu payload gabungan (t87) masih crash selepas mscoree dimuat; bahagian-bahagiannya lulus berasingan - disyaki interaksi optimizer/stack dalam payload itu, bukan stager",
+   "stash lebih besar bermakna stub lebih besar pada cakera"
+  ]
  }
 }

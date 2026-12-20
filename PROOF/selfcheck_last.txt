@@ -1,0 +1,42 @@
+stub: stub207.exe
+  PASS  gmh: /GetModuleHandle\(pvk\.dll\)=[0-9A-F]{16} base=[0-9A-F]{16}/
+  PASS  gmh: /GetModuleHandle\(PVK\.DLL\)=[0-9A-F]{16}/
+  PASS  gmh: both spellings return the same base
+  PASS  gpa: /gmh=[0-9A-F]{16}/
+  PASS  gpa: GPA(PvkStart)=0000000000000000
+  PASS  gpa: process did not crash
+  PASS  ldrfind: LdrFindEntryForAddress st=c0000135
+  PASS  multiexport: Alpha -> 
+  PASS  multiexport: r=1111 OK
+  PASS  multiexport: r=2222 OK
+  PASS  multiexport: r=3333 OK
+  PASS  multiexport: ok=3/3
+  PASS  multiexport: /Nope -> 0{16}/
+  PASS  cpp: vec=10000 str=cpp! fib(20)=6765
+  PASS  big: padsum=16
+  PASS  amsi: init hr=00000000
+  PASS  amsi: scan hr=00000000 res=1
+  PASS  amsi: process exited cleanly
+  PASS  heavy: load amsi.dll = 0000
+  PASS  heavy: child exit=7 (want 7)
+  PASS  heavy: total ok=10
+  PASS  unload: reload winhttp
+  PASS  unload: rounds=20
+  PASS  unload: no crash
+  PASS  com: CoInit hr=00000000
+  PASS  com: CoCreate IShellLink hr=00000000
+  PASS  com: notepad.exe
+  PASS  com: ok=2
+  PASS  forwarder: match=1
+  PASS  clr: CLR hr=00000000
+  PASS  clr: after map=51
+  PASS  clr: regex2=1
+  PASS  clr: w: end
+  PASS  beacon: /http get n=\d+/
+  PASS  beacon: exec len=
+  PASS  beacon: bn: end
+  PASS  beacon: rc == 0
+  PASS  full shell: 5/5 (banner, exec, cd, upload, download)
+  PASS  shell: 3/3 reverse shell connects
+
+ALL CHECKS PASSED

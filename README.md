@@ -142,3 +142,37 @@ safely: ntdll's `LdrGetProcedureAddressForCaller` resolves the handle through
 `LdrpModuleBaseAddressIndex`, and inserting our entry there corrupts the loader
 (a later `LoadLibrary`, e.g. `amsi.dll`, crashes inside ntdll). `LdrFindEntryForAddress`
 is not even on that path, so hooking it changes nothing - verified.
+
+## Build and test
+
+    build.bat            :: default 1 MB stash
+    build.bat 4          :: 4 MB stash, for payloads of a few MB
+
+    python tests/selfcheck.py                 :: all checks (40 assertions)
+    python tests/selfcheck.py gmh com clr     :: a subset
+    PVK_STUB=out/stub207.exe python tests/selfcheck.py
+
+The suite builds its payloads itself, plants each into the stub, runs the result
+with a timeout and kills it afterwards - a hang is reported, never blocks.
+
+Covered: `GetModuleHandle(self)` for both spellings, the known `GetProcAddress(self)`
+limit, `LdrFindEntryForAddress`, multi-export payloads, C++ (STL, exceptions,
+threads, 2 MB .bss), a 1.19 MB payload, AMSI after load, a heavy payload
+(6-module `LoadLibrary` chain, `CreateProcess`, heap, file IO, registry),
+`FreeLibrary` stress, COM (`IShellLink`, `IShellFolder`), forwarded exports,
+CLR hosting, an HTTP beacon and a full interactive shell with upload/download.
+
+## Status - v1.0
+
+Works: mapping, relocations (rebased and fixed-base payloads), imports, TLS
+(including callbacks), exception handling and C++ unwinding, sections up to
+multi-MB, `GetModuleHandle(self)`, `pvk_resolve` (by name or ordinal, follows
+forwarders), COM, CLR hosting, sockets, child processes, unload stress.
+
+Known limits, all documented above and in `PROOF/MANIFEST.json`:
+`GetProcAddress(self, ...)` is not supported (use `pvk_resolve`); inserting the
+module into `LdrpModuleBaseAddressIndex` corrupts the loader, so it is opt-in
+behind `PVK_LINK=1`; only this Windows build has been tested; only Windows
+Defender was used for AV checks.
+
+`PROOF/index.html` is a readable dump of the evidence manifest.

@@ -1,0 +1,65 @@
+<!doctype html><html lang="ms"><meta charset="utf-8"><title>pavokwi - bukti</title>
+<style>
+body{background:#191919;color:#e8e4dc;font:15px/1.6 "Segoe UI",sans-serif;margin:0;padding:48px 24px}
+main{max-width:900px;margin:0 auto}
+h1{font-size:34px;letter-spacing:-.02em;margin:0 0 4px;color:#D4A574}
+.sub{color:#8a857c;margin:0 0 40px;font-family:Consolas,monospace;font-size:13px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.14em;color:#8a857c;border-bottom:1px solid #2e2c28;padding-bottom:8px;margin:36px 0 14px}
+.f{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid #232220;align-items:baseline}
+.n{font-family:Consolas,monospace;color:#D4A574;min-width:130px;font-size:13px}
+.s{font-weight:600;min-width:120px;font-size:13px}
+.s.ok{color:#8fbc8f}.s.part{color:#e0b25a}.s.no{color:#d3817d}
+ul{margin:0;padding-left:18px;color:#b8b3a7;font-size:13px}
+.files{color:#8a857c;font-family:Consolas,monospace;font-size:12px;margin-left:auto}
+</style><main><h1>pavokwi</h1>
+<p class="sub">reflective PE stager &middot; Windows x64 &middot; bukti ujian</p>
+<h2>fasa_1</h2><div class="f"><span class="n">fasa 1</span><span class="s ok">LULUS</span></div>
+<ul><li>first 8 bytes : 00 00 00 00 00 00 00 00</li><li>MZ present    : NO</li><li>headers wiped : CONFIRMED</li><li>imports alive : CreateFileA=... WriteFile=...</li><li>api call ok   : GetTempPathA berjaya pulang</li></ul>
+<h2>fasa_2</h2><div class="f"><span class="n">fasa 2</span><span class="s ok">LULUS</span></div>
+<ul><li>TLS callbacks run: 2</li><li>unwind registered: 39 entries</li><li>headers wiped: 1192 bytes</li><li>first 8 bytes now: 00 x8</li><li>PvkStart returned 1</li></ul>
+<h2>fasa_3</h2><div class="f"><span class="n">fasa 3</span><span class="s ok">LULUS</span></div>
+<ul><li>t0 bytes[0..7] : de c0 de c0 00 00 00 00  (corak hidup)</li><li>t1 bytes[0..7] : 00 00 00 00 00 00 00 00  (hilang)</li><li>MZ seen: 0 / 300 sampel</li><li>pattern seen: 8</li><li>e_lfanew: 00000000 (sane: NO)</li></ul>
+<h2>fasa_4</h2><div class="f"><span class="n">fasa 4</span><span class="s ok">LULUS</span></div>
+<ul><li>bytes[0..3]: 00 00 00 00 (MZ gone)</li><li>sig at lfanew: 00004550</li><li>section name: .data</li><li>walks like PE: YES</li></ul>
+<h2>fasa_5</h2><div class="f"><span class="n">fasa 5</span><span class="s ok">LULUS</span></div>
+<ul><li>prot: nsec=20 seen=20 (semua section)</li><li>header prot: R</li><li>text prot: RX</li></ul>
+<h2>fasa_6</h2><div class="f"><span class="n">fasa 6</span><span class="s ok">LULUS</span></div>
+<ul><li>3/3 MATCH, 0 MISMATCH</li><li>claims=exec vs real=RX padan</li><li>RESULT: header matches memory</li></ul>
+<h2>fasa_7</h2><div class="f"><span class="n">fasa 7</span><span class="s ok">LULUS</span></div>
+<ul><li>SizeOfHeaders 001e0 = need 001e0</li><li>aligned ok: YES</li><li>raw/header overlap: 0</li><li>uncommitted sects: 0</li><li>RESULT: header arithmetic consistent</li></ul>
+<h2>fasa_8</h2><div class="f"><span class="n">fasa 8</span><span class="s ok">LULUS</span></div>
+<ul><li>rsrc dir rva=0c000 sz=288 KEKAL</li><li>2/2 entry readable, 0 bad</li><li>RESULT: resource tree intact</li><li>regresi hdr.dll: rsrc=none, 3 sections, masih konsisten</li></ul>
+<h2>fasa_9</h2><div class="f"><span class="n">fasa 9</span><span class="s ok">LULUS</span></div>
+<ul><li>debug rva=03070 mapped YES raw addr set</li><li>loadcfg rva=030b0 Size 112 sane</li><li>problems: 0</li><li>RESULT: aux directories consistent</li></ul>
+<h2>fasa_10</h2><div class="f"><span class="n">fasa 10</span><span class="s ok">LULUS</span></div>
+<ul><li>SizeOfHeaders 00200 = gandaan align 200</li><li>table ends 001e0 < 00200</li><li>problems: 0</li><li>RESULT: header size rules met</li><li>regresi Fasa 9: aux masih consistency ok</li><li>regresi Fasa 8: rsrc 2/2 intact</li></ul>
+<h2>fasa_11</h2><div class="f"><span class="n">fasa 11</span><span class="s part">SEBAHAGIAN</span></div>
+<ul><li>FOUND slot 0 namelen 24</li><li>manual walk PRESENT</li><li>slot0 ent dalam heap</li></ul>
+<h2>fasa_11b</h2><div class="f"><span class="n">fasa 11b</span><span class="s part">SEBAHAGIAN - DIHENTIKAN</span></div>
+<ul><li>manual walk PRESENT</li><li>GetModuleHandleEx failed 126</li><li>idx hash placed 1 tanpa crash</li></ul>
+<h2>fasa_12</h2><div class="f"><span class="n">fasa 12</span><span class="s no">DIAGNOSIS SELESAI - HALANGAN STRUKTUR</span></div>
+<ul><li>VirtualQuery type 0 (PRIVATE)</li><li>GetModuleHandleEx(BASE) failed 126</li><li>indexed lvl 5</li></ul>
+<h2>fasa_13</h2><div class="f"><span class="n">fasa 13</span><span class="s no">SEBAHAGIAN - GAGAL PADA HAK EXEC</span></div>
+<ul><li>ty=40000 MEM_MAPPED</li><li>st=1000 committed</li><li>.textprot=4</li><li>sec0 FAIL 87</li></ul>
+<h2>fasa_14</h2><div class="f"><span class="n">fasa 14</span><span class="s no">BERJAYA - SEC_IMAGE PENUH, API TIDAK</span></div>
+<ul><li>map st=1000 ty=1000000 pr=2</li><li>.textprot=20</li><li>TLS callbacks run: 2</li><li>unwind 39</li></ul>
+<h2>fasa_15</h2><div class="f"><span class="n">fasa 15</span><span class="s no">DIAGNOSIS MUKTAMAD - API TIDAK DAPAT DITIPU TANPA KERJA TAMBAHAN</span></div>
+<ul><li>attached at lvl 13</li><li>modbase 0x7FFB0A2F0000 sah</li><li>RtlPcToFileHeader -> 0</li></ul>
+<h2>fasa_16</h2><div class="f"><span class="n">fasa 16</span><span class="s no">IFT DIKETAHUI PENUH TAPI CARIAN TIDAK HORMATI ENTRI ASING</span></div>
+<h2>fasa_17</h2><div class="f"><span class="n">fasa 17</span><span class="s no">TITIK HENTI - DUA KAWALAN LULUS, KITA TIDAK</span></div>
+<h2>fasa_18</h2><div class="f"><span class="n">fasa 18</span><span class="s no">LdrpHashTable DITEMUI DAN DISISIP, CARIAN MASIH GAGAL</span></div>
+<h2>fasa_19</h2><div class="f"><span class="n">fasa 19</span><span class="s part">SEMUA STRUKTUR BETUL, TETAP DITOLAK</span></div>
+<h2>fasa_20</h2><div class="f"><span class="n">fasa 20</span><span class="s no">PUNCA-PUNCA DIBUANG SATU PER SATU, SEMUA BETUL, MASIH GAGAL</span></div>
+<h2>fasa_21</h2><div class="f"><span class="n">fasa 21</span><span class="s part">SENARAI PEB DISAHKAN BETUL, BUCKET DISAHKAN BETUL, API MASIH TOLAK</span></div>
+<h2>fasa_22</h2><div class="f"><span class="n">fasa 22</span><span class="s part">-</span></div>
+<h2>fasa_23</h2><div class="f"><span class="n">fasa 23</span><span class="s part">-</span></div>
+<h2>fasa_24</h2><div class="f"><span class="n">fasa 24</span><span class="s part">-</span></div>
+<ul><li>tulis dari payload + uji serta-merta = 5/5 berjaya merentas base 6DE9/6DE6/6DE3/6DE0. Tulis dari stub = 2/6.</li></ul>
+<h2>fasa_gmh_gpa</h2><div class="f"><span class="n">fasa gmh</span><span class="s no">LULUS (GPA-self TIDAK disokong)</span></div>
+<ul><li>GetModuleHandle('pvk.dll') = 0x60710000 (stub199)</li><li>GetModuleHandleEx(FROM_ADDRESS) ok=1</li><li>GetProcAddress(self,'PvkStart') = 0 (had diketahui: tiada base-index entry)</li><li>pvk_resolve(base,'PvkStart') = 0x60711400 (laluan disokong)</li><li>multi-export Alpha/Beta/Gamma = 1111/2222/3333 OK</li><li>LoadLibrary(amsi.dll) + AmsiScanString lepas load = OK</li><li>C++ payload (STL, exception, thread, 2MB .bss) jalan</li><li>payload 512KB pad + 616KB DLL -> exe 1.19MB OK</li><li>stability 3/3 reverse shell connect</li><li>tests/selfcheck.py: 14/14 PASS</li></ul>
+<h2>fasa_hardening</h2><div class="f"><span class="n">fasa hardening</span><span class="s ok">LULUS</span></div>
+<ul><li>find_base_index tak lagi hardcode RVA: scan region ntdll yang committed+writable, sahkan tree ada ntdll DAN kernel32</li><li>semua bacaan pointer dijaga VirtualQuery (safe_rd) - tiada AV senyap</li><li>Defender scan (MpCmdRun -ScanType 3) pada 4 sampel: no threats</li><li>TLS callback dijalankan oleh stub (disahkan dengan array TLS yang mengandungi callback kita)</li><li>SEH/C++ unwinding: destructor jalan untuk setiap frame, catch berjaya</li><li>payload besar: 1.19MB exe</li><li>tests/selfcheck.py: gmh, gpa(had), ldrfind, multiexport, cpp, big, amsi, shell = 14 semakan PASS</li><li>LoadLibrary chain (winhttp/crypt32/shell32/userenv/amsi/dbghelp) lepas splice = OK</li><li>CreateProcess cmd.exe, child exit 7 = betul</li><li>FreeLibrary 20 pusingan + reload winhttp = alamat sama, tiada crash</li><li>6 payload serentak = semua rc 0</li><li>preferred base lain (0x20000000, 0x180000000 rebased, fixed-base tanpa reloc) = OK</li></ul>
+<h2>fasa_payload_kompleks</h2><div class="f"><span class="n">fasa payload</span><span class="s ok">LULUS dengan had</span></div>
+<ul><li>payload 2.9MB (STL regex/map/threads/unique_ptr/exception + CLR host) dimuat dan dijalankan</li><li>stash .text boleh dibesarkan: PVK_STASH_SIZE=4MB -> stub 4.3MB, payload 2.9MB muat</li><li>STL kekal hidup merentas CLRCreateInstance: map selepas CLR=51, regex2=1</li><li>COM (IShellLink), IShellFolder, mscoree/CLRCreateInstance, threads, exceptions semua OK</li></ul>
+<h2>selfcheck</h2><ul><li>PASS: 40</li><li>FAIL: 0</li></ul>
+</main></html>

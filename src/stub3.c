@@ -7,7 +7,10 @@
 #endif
 
 __attribute__((section(".text"), used, aligned(16)))
-const unsigned char g_stash[1024*1024] = {0};
+#ifndef PVK_STASH_SIZE
+#define PVK_STASH_SIZE (1024*1024)
+#endif
+const unsigned char g_stash[PVK_STASH_SIZE] = {0};
 
 static HANDLE g_f;
 static HANDLE g_ef;
