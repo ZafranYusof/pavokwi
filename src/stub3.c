@@ -788,6 +788,23 @@ static LONG CALLBACK pvk_veh(EXCEPTION_POINTERS *ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+static unsigned char *find_ldr_entry(void *dllbase)
+{
+    unsigned char *peb = 0;
+    __asm__ volatile("movq %%gs:0x60, %0" : "=r"(peb));
+    if (!peb) return 0;
+    unsigned char *ldr = *(unsigned char **)(peb + 0x18);
+    if (!ldr) return 0;
+    unsigned char *h = *(unsigned char **)(ldr + 0x10);
+    unsigned char *q = *(unsigned char **)h;
+    for (int g = 0; g < 300 && q != h; g++) {
+        unsigned char *ent = q - 0x10;
+        if (*(void **)(ent + 0x30) == dllbase) return ent;
+        q = *(unsigned char **)q;
+    }
+    return 0;
+}
+
 static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LDR_ENTRY_MIN *out)
 {
     unsigned char *peb;
@@ -797,6 +814,12 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
 
     LDR_ENTRY_MIN *e = out;
     for (unsigned int i = 0; i < sizeof(LDR_ENTRY_MIN); i++) ((unsigned char *)e)[i] = 0;
+    int clone = getenv("PVK_CLONE") != 0;
+    unsigned char *kent = clone ? find_ldr_entry((void *)GetModuleHandleA("kernel32.dll")) : 0;
+    if (kent) {
+        for (unsigned int i = 0; i < sizeof(LDR_ENTRY_MIN); i++) ((unsigned char *)e)[i] = kent[i];
+                logmsg("clone mode: copied k32 entry %p", kent);
+    }
 
     WCHAR *namebuf = (WCHAR *)VirtualAlloc(0, 64*sizeof(WCHAR), MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE);
     if (!namebuf) return 0;
@@ -839,7 +862,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
     EL("splice\r\n");
     /* Insert immediately BEFORE the head sentinel: head.Blink = last node.
        Walking forward from head.Flink must terminate at head. */
-    for (int i = 0; i < 3 && !pvk_no_splice; i++) {
+    for (int i = 0; i < 3 && !pvk_no_splice && !(clone && kent); i++) {
         LIST_ENTRY *last = h[i]->Blink;
         mine[i]->Flink = h[i];
         mine[i]->Blink = last;
@@ -849,7 +872,7 @@ static int link_module(unsigned char *base, uint32_t size, const WCHAR *name, LD
     /* DdagNode must live OUT of the entry: +0x38 of a self-pointer lands on
        entry+0xD0 which is the rb-node's Right child used by
        LdrpModuleBaseAddressIndex, so state=9 would read as a bogus pointer. */
-    {
+    if (!(clone && kent)) {
         /* Borrow a real DdagNode: the loader dereferences DdagNode->Modules and
            friends whenever it walks the base-index tree (e.g. while loading
            amsi.dll), and a hand-made node crashes it.  kernel32 is always

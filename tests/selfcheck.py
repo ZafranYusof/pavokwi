@@ -131,6 +131,13 @@ def test_unload():
     assert_lines("unload", text, ["reload winhttp", "rounds=20"])
     check("unload: no crash", rc == 0, "rc=%s" % rc)
 
+def test_com():
+    # COM apartment + real coclass (IShellLink) + shell folder, inside the payload
+    exe = exe_for(cc("t84.c", "sc_com.dll", extra=("-lole32", "-lshell32", "-luuid")), "sc_com.exe")
+    text, rc, alive = run(exe, seconds=12)
+    assert_lines("com", text, ["CoInit hr=00000000", "CoCreate IShellLink hr=00000000",
+                               "notepad.exe", "ok=2"])
+
 def test_shell():
     exe = exe_for(cc("revc.c", "sc_rev.dll"), "sc_rev.exe")
     ok = 0
@@ -152,7 +159,7 @@ def test_shell():
 
 CHECKS = {"gmh": test_gmh, "gpa": test_gpa, "ldrfind": test_ldrfind,
           "multiexport": test_multiexport, "cpp": test_cpp, "big": test_big,
-          "amsi": test_amsi, "heavy": test_heavy, "unload": test_unload,
+          "amsi": test_amsi, "heavy": test_heavy, "unload": test_unload, "com": test_com,
           "shell": test_shell}
 
 def main(argv):
