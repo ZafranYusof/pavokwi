@@ -118,6 +118,19 @@ def test_amsi():
     assert_lines("amsi", text, ["init hr=00000000", "scan hr=00000000 res=1"])
     check("amsi: process exited cleanly", rc == 0, "rc=%s" % rc)
 
+def test_heavy():
+    # LoadLibrary chain, CreateProcess, heap, file IO, registry - the things a
+    # real payload does after the splice
+    exe = exe_for(cc("t82.c", "sc_heavy.dll"), "sc_heavy.exe")
+    text, rc, alive = run(exe, seconds=14)
+    assert_lines("heavy", text, ["load amsi.dll = 0000", "child exit=7 (want 7)", "total ok=10"])
+
+def test_unload():
+    exe = exe_for(cc("t83.c", "sc_unload.dll"), "sc_unload.exe")
+    text, rc, alive = run(exe, seconds=12)
+    assert_lines("unload", text, ["reload winhttp", "rounds=20"])
+    check("unload: no crash", rc == 0, "rc=%s" % rc)
+
 def test_shell():
     exe = exe_for(cc("revc.c", "sc_rev.dll"), "sc_rev.exe")
     ok = 0
@@ -139,7 +152,8 @@ def test_shell():
 
 CHECKS = {"gmh": test_gmh, "gpa": test_gpa, "ldrfind": test_ldrfind,
           "multiexport": test_multiexport, "cpp": test_cpp, "big": test_big,
-          "amsi": test_amsi, "shell": test_shell}
+          "amsi": test_amsi, "heavy": test_heavy, "unload": test_unload,
+          "shell": test_shell}
 
 def main(argv):
     stub = os.environ.get("PVK_STUB")      # e.g. out/stub189.exe

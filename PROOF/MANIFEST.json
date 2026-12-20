@@ -518,7 +518,7 @@
   ]
  },
  "fasa_hardening": {
-  "tarikh": "2026-12-20T17:37:10",
+  "tarikh": "2026-12-20T17:40:15",
   "status": "LULUS",
   "perubahan": "base index insert jadi opt-in (PVK_LINK), selfcheck suite ditambah",
   "bukti": [
@@ -528,7 +528,11 @@
    "TLS callback dijalankan oleh stub (disahkan dengan array TLS yang mengandungi callback kita)",
    "SEH/C++ unwinding: destructor jalan untuk setiap frame, catch berjaya",
    "payload besar: 1.19MB exe",
-   "tests/selfcheck.py: gmh, gpa(had), ldrfind, multiexport, cpp, big, amsi, shell = 14 semakan PASS"
+   "tests/selfcheck.py: gmh, gpa(had), ldrfind, multiexport, cpp, big, amsi, shell = 14 semakan PASS",
+   "LoadLibrary chain (winhttp/crypt32/shell32/userenv/amsi/dbghelp) lepas splice = OK",
+   "CreateProcess cmd.exe, child exit 7 = betul",
+   "FreeLibrary 20 pusingan + reload winhttp = alamat sama, tiada crash",
+   "6 payload serentak = semua rc 0"
   ],
   "had": [
    "base index insert merosakkan LoadLibrary kemudian -> kekal opt-in",
