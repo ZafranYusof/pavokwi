@@ -1,0 +1,3 @@
+q: self st=00000000 ent_valid=1 base_match=1
+q: self-by-code st=00000000 same_entry=1
+q: k32 st=00000000 base_match=1

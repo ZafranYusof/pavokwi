@@ -610,5 +610,14 @@
    "t103: iat dan dyn kedua-duanya resolved dan correct=1; t_diff 26/26; t104 3/3",
    "selfcheck 40/40 lulus; footprint beacon kekal 0 artifak"
   ]
+ },
+ "fasa_portable": {
+  "status": "LULUS",
+  "bukti": [
+   "portable/ = diff_host.exe + diff_payload.dll + diff_stub.exe + RUN-DIFF.bat",
+   "tiada Python, tiada gcc, tiada pasang apa-apa: salin folder, double-click RUN-DIFF.bat",
+   "banding loader sebenar vs stub byte-per-byte dengan fc (Windows built-in)",
+   "uji dari folder lain berjaya: IDENTICAL"
+  ]
  }
 }
