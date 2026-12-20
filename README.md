@@ -34,9 +34,11 @@ The stub erases the payload header before calling `PvkStart`, so:
 - **Do not** check `MZ` at `base` — it is already zeroed
 - **Do** call `GetModuleHandle` on yourself — the stub registers the module in the loader's
   hash table so name lookups resolve
-- **Do** resolve your own exports with `pvk_resolve(base, "Name")` / `pvk_resolve_ord(base, n)`
-  (`src/pvk_self.c`) — `GetProcAddress(self, ...)` returns 0 because `LdrFindEntryForAddress`
-  never sees a module the loader did not map (use the `export_rva` arg only for a quick walk)
+- **Do** call `GetProcAddress` on your own handle if you like — the stub also links the entry
+  into `LdrpModuleBaseAddressIndex`, so `LdrFindEntryForAddress` resolves it
+- `src/pvk_self.c` still ships as a loader-free fallback (`pvk_resolve(base, "Name")` /
+  `pvk_resolve_ord(base, n)`): it walks the export table by hand when you want zero dependency
+  on loader state
 - **Do** take `base` from the argument
 - **Do** resolve foreign imports normally (`LoadLibrary` + `GetProcAddress` on *other* modules)
 - `export_rva` is the second argument; it lets you walk your own export table after the wipe
@@ -87,11 +89,13 @@ Working for payloads that follow the rules above. Not done:
   stored at entry+0x108) and links the entry into `LdrpHashTable` (ntdll+0x1d80e0, 32 buckets);
   the `DdagNode` state must be >= 7 or the lookup rejects the match.  The DdagNode lives in its
   own buffer (not inside the entry) so its state write cannot clobber the rb-node child pointer
-- `GetProcAddress(own handle, ...)` does NOT work: `LdrFindEntryForAddress` only knows modules
-  from the base-index tree and a spliced module is not in it (`st=c0000135`).
-  Workaround shipped: `pvk_resolve()` in `src/pvk_self.c` walks the export table by hand
-  (name -> ordinal -> address, with the export Base subtraction).  Verified: returns
-  `0x60711400` for `PvkStart` after the header erase
+- `GetProcAddress(own handle, ...)` works: the entry is spliced into the base-index
+  `RTL_RB_TREE` at `ntdll+0x1d7480` (node at `entry+0xC8`, key = `DllBase`).
+  Verified after the header erase: `GetProcAddress(gmh, "PvkStart") = 0x60711400` and
+  `LdrFindEntryForAddress(base) = STATUS_SUCCESS`
+- `find_base_index()` must read that exact slot. Scanning `.mrdata` for "a pointer to a
+  tree-shaped node" finds ~200 look-alikes and the wrong one corrupts unrelated loader state
+  (symptom: `GetModuleHandle` stops resolving again)
 - `RtlImageDirectoryEntryToData(base, 1, 0, &size)` works after the erase only if the stomped
   header keeps `MZ` and sets `NumberOfRvaAndSizes = 16`
 - no anti-analysis, no signature work
